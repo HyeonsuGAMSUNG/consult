@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>HS 상담 보드</title>
+<link rel="stylesheet" href="style.css?v=1">
+</head>
+<body>
+<div id="lock" class="lock">
+  <div class="lock-box">
+    <h1>HS 상담 보드</h1>
+    <p class="muted">잠재고객 상담 명단 · 비밀번호를 아는 사람만 열 수 있어요</p>
+    <input type="password" id="pw" placeholder="비밀번호" autocomplete="current-password">
+    <label class="chk"><input type="checkbox" id="pwRemember" checked> 이 기기에서 기억하기</label>
+    <button id="pwGo" class="pri">열기</button>
+    <div id="pwErr" class="err"></div>
+  </div>
+</div>
+
+<div id="app" hidden>
+  <header class="top">
+    <div class="top-inner">
+      <h1>HS 상담 보드</h1>
+      <div class="top-btns">
+        <span id="modeChip" class="chip"></span>
+        <button id="btnReport">보고 텍스트</button>
+        <button id="btnAdd" class="edit-only">+ 리드 추가</button>
+        <button id="btnEdit">편집 설정</button>
+        <button id="btnSave" class="pri edit-only" disabled>저장</button>
+        <button id="btnLock" title="이 기기에서 잠그기">잠금</button>
+      </div>
+    </div>
+    <nav id="camps" class="camps"></nav>
+  </header>
+
+  <main class="wrap">
+    <section id="stats" class="stats"></section>
+    <section class="filters">
+      <input id="q" type="search" placeholder="이름·전화·메모 검색">
+      <select id="fStatus"><option value="">상태 전체</option></select>
+      <select id="fOwner"><option value="">담당 전체</option></select>
+      <label class="chk"><input type="checkbox" id="fToday"> 오늘까지 연락할 사람</label>
+      <span id="count" class="muted"></span>
+    </section>
+    <div class="table-wrap">
+      <table id="tbl">
+        <thead><tr>
+          <th data-sort="name">이름</th><th>전화</th><th data-sort="campaign">광고</th><th data-sort="status">상태</th>
+          <th data-sort="miss">부재</th><th data-sort="last">마지막 연락</th><th data-sort="next">다음 연락</th><th data-sort="owner">담당</th><th>구매</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <p class="muted foot">데이터는 비밀번호로 암호화되어 저장돼요. 저장하면 GitHub에 기록이 남고 1분쯤 뒤 다른 사람 화면에도 반영돼요. · <span id="exported"></span></p>
+  </main>
+</div>
+
+<aside id="drawer" class="drawer" hidden></aside>
+<div id="toast" class="toast" hidden></div>
+<script src="app.js?v=1"></script>
+</body>
+</html>

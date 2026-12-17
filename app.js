@@ -1,0 +1,386 @@
+/* HS 상담 보드
+ * - data/leads.enc.json : 상담 명단 전체(AES-GCM, 비밀번호로 잠금). 공개 저장소라 평문은 절대 올리지 않음.
+ * - data/admin.enc.json : 같은 비밀번호로 잠근 GitHub 토큰. 있으면 비밀번호만으로 편집·저장 가능.
+ * - 저장 = GitHub API로 최신 파일을 다시 받아 → 내 변경(ops)만 얹어 → 다시 잠가서 커밋. 동시에 여러 명이 고쳐도 서로 덮어쓰지 않음.
+ */
+(function(){
+'use strict';
+var GH = {owner:'HyeonsuGAMSUNG', repo:'consult', branch:'main'};
+var DATA_PATH = 'data/leads.enc.json', ADMIN_PATH = 'data/admin.enc.json';
+var LS_PW = 'consult_pw_v1', LS_BY = 'consult_by_v1', LS_FRESH = 'consult_fresh_v1';
+var STATUSES = ['신규','부재중','재연락','무료특강 후 재연락','원데이 구매·재연락','2기 희망','전환','거절','수신거부','번호오류','종료(부재 4회+)'];
+var ST_COLOR = {'신규':'#e7f5ff|#1864ab','부재중':'#fff4e6|#d9480f','재연락':'#fff9db|#946c00','무료특강 후 재연락':'#f3f0ff|#5f3dc4',
+  '원데이 구매·재연락':'#e6fcf5|#087f5b','2기 희망':'#e3fafc|#0b7285','전환':'#d3f9d8|#2b8a3e','거절':'#f1f3f5|#495057',
+  '수신거부':'#f1f3f5|#495057','번호오류':'#f1f3f5|#495057','종료(부재 4회+)':'#f1f3f5|#868e96'};
+var DONE = {'거절':1,'수신거부':1,'번호오류':1,'종료(부재 4회+)':1,'2기 희망':1,'전환':1};
+
+var PW = null, TOKEN = null, DATA = null, SHA = null, OPS = [];
+var view = {camp:'', status:'', owner:'', q:'', today:false, sort:'', dir:1, statSel:''};
+var $ = function(s, r){ return (r||document).querySelector(s); };
+function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+function today(){ var d = new Date(); d.setMinutes(d.getMinutes()-d.getTimezoneOffset()); return d.toISOString().slice(0,10); }
+function toast(t){ var e = $('#toast'); e.textContent = t; e.hidden = false; clearTimeout(e._t); e._t = setTimeout(function(){ e.hidden = true; }, 3800); }
+
+// ---------- 암호 ----------
+function u8b64(u){ var s=''; for(var i=0;i<u.length;i++) s+=String.fromCharCode(u[i]); return btoa(s); }
+function b64u8(b){ var s=atob(b), u=new Uint8Array(s.length); for(var i=0;i<s.length;i++) u[i]=s.charCodeAt(i); return u; }
+function utf8b64(str){ return u8b64(new TextEncoder().encode(str)); }
+function b64utf8(b){ return new TextDecoder().decode(b64u8(b.replace(/\s/g,''))); }
+function key(pw, salt, n){
+  return crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']).then(function(km){
+    return crypto.subtle.deriveKey({name:'PBKDF2', salt:salt, iterations:n, hash:'SHA-256'}, km, {name:'AES-GCM', length:256}, false, ['encrypt','decrypt']);
+  });
+}
+function enc(text, pw){
+  var salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12)), n = 600000;
+  return key(pw, salt, n).then(function(k){ return crypto.subtle.encrypt({name:'AES-GCM', iv:iv}, k, new TextEncoder().encode(text)); })
+    .then(function(b){ return {s:u8b64(salt), i:u8b64(iv), c:u8b64(new Uint8Array(b)), n:n}; });
+}
+function dec(blob, pw){
+  return key(pw, b64u8(blob.s), blob.n||600000).then(function(k){ return crypto.subtle.decrypt({name:'AES-GCM', iv:b64u8(blob.i)}, k, b64u8(blob.c)); })
+    .then(function(b){ return new TextDecoder().decode(b); });
+}
+
+// ---------- GitHub ----------
+function gh(path, o){
+  o = o || {};
+  var h = {'Accept':'application/vnd.github+json', 'Authorization':'Bearer '+TOKEN};
+  if(o.body) h['Content-Type'] = 'application/json';
+  return fetch('https://api.github.com/repos/'+GH.owner+'/'+GH.repo+path, {method:o.method||'GET', headers:h, body:o.body, cache:'no-store'});
+}
+function ghGet(path){
+  return gh('/contents/'+path+'?ref='+GH.branch).then(function(r){
+    if(r.status===404) return null;
+    if(r.status===401||r.status===403) throw new Error('토큰 권한이 없거나 만료됐어요. [편집 설정]에서 새 토큰을 넣어 주세요.');
+    if(!r.ok) throw new Error(path+' 읽기 실패 ('+r.status+')');
+    return r.json();
+  }).then(function(j){ return j ? {sha:j.sha, text:b64utf8(j.content)} : null; });
+}
+function ghPut(path, text, sha, msg){
+  var body = {message:msg, content:utf8b64(text), branch:GH.branch}; if(sha) body.sha = sha;
+  return gh('/contents/'+path, {method:'PUT', body:JSON.stringify(body)}).then(function(r){
+    if(r.status===409||r.status===422) { var e = new Error('conflict'); e.conflict = true; throw e; }
+    if(r.status===401||r.status===403) throw new Error('토큰 권한이 없거나 만료됐어요. [편집 설정]에서 새 토큰을 넣어 주세요.');
+    if(!r.ok) throw new Error('저장 실패 ('+r.status+')');
+    return r.json();
+  });
+}
+function device(){
+  var ua = navigator.userAgent||'';
+  return (/Mobile|Android|iPhone|iPad/.test(ua)?'모바일':'PC')+'·'+(/Windows/.test(ua)?'Windows':/Android/.test(ua)?'Android':/iPhone|iPad/.test(ua)?'iOS':/Mac OS X/.test(ua)?'Mac':'기타');
+}
+
+// ---------- 불러오기 ----------
+function fetchServed(path){
+  return fetch(path+'?v='+Date.now(), {cache:'no-store'}).then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; });
+}
+function loadData(){
+  // 토큰이 있으면 GitHub에서 바로(항상 최신), 없으면 사이트 파일(+방금 이 기기에서 저장한 값)
+  if(TOKEN) return ghGet(DATA_PATH).then(function(f){ SHA = f.sha; return dec(JSON.parse(f.text), PW); });
+  return fetchServed(DATA_PATH).then(function(blob){
+    var fresh = null; try{ fresh = JSON.parse(localStorage.getItem(LS_FRESH)||'null'); }catch(e){}
+    if(fresh && Date.now()-fresh.t < 5*60000 && fresh.blob) blob = fresh.blob;
+    if(!blob) throw new Error('데이터 파일을 못 읽었어요');
+    return dec(blob, PW);
+  });
+}
+function unlock(pw, remember){
+  PW = pw;
+  return loadData().then(function(txt){
+    DATA = JSON.parse(txt);
+    if(remember) try{ localStorage.setItem(LS_PW, pw); }catch(e){}
+    return fetchServed(ADMIN_PATH).then(function(ab){
+      if(!ab || TOKEN) return;
+      return dec(ab, pw).then(function(t){ TOKEN = t; return loadData().then(function(txt2){ DATA = JSON.parse(txt2); }); }).catch(function(){});
+    });
+  });
+}
+
+// ---------- 변경(ops) ----------
+function findLead(d, id){ for(var i=0;i<d.leads.length;i++) if(d.leads[i].id===id) return d.leads[i]; return null; }
+function applyOp(d, op){
+  var l = op.id ? findLead(d, op.id) : null;
+  if(op.t==='set' && l){ l[op.f] = op.v; l.updated = op.at; }
+  else if(op.t==='addC' && l){ l.contacts.push(op.c); l.updated = op.at; }
+  else if(op.t==='delC' && l){ l.contacts = l.contacts.filter(function(c){ return !(c.date===op.c.date && c.result===op.c.result && (c.by||'')===(op.c.by||'')); }); l.updated = op.at; }
+  else if(op.t==='add'){ if(!findLead(d, op.lead.id)) d.leads.push(op.lead); }
+  else if(op.t==='del'){ d.leads = d.leads.filter(function(x){ return x.id!==op.id; }); }
+  else if(op.t==='camp'){ d.campaigns = d.campaigns||[]; if(!d.campaigns.some(function(c){ return c.id===op.camp.id; })) d.campaigns.push(op.camp); }
+}
+function push(op){
+  op.at = today();
+  OPS.push(op); applyOp(DATA, op);
+  var b = $('#btnSave'); b.disabled = false; b.textContent = '저장 ('+OPS.length+')';
+}
+function save(){
+  if(!OPS.length || !TOKEN) return;
+  var b = $('#btnSave'); b.disabled = true; b.textContent = '저장 중…';
+  var n = OPS.length, ops = OPS.slice();
+  var attempt = function(left){
+    return ghGet(DATA_PATH).then(function(f){
+      return dec(JSON.parse(f.text), PW).then(function(txt){
+        var d = JSON.parse(txt);
+        ops.forEach(function(op){ applyOp(d, op); });
+        d.savedAt = new Date().toISOString();
+        var out = JSON.stringify(d);
+        return enc(out, PW).then(function(blob){
+          return ghPut(DATA_PATH, JSON.stringify(blob)+'\n', f.sha, 'consult: 상담 기록 '+n+'건 저장 ('+device()+')').then(function(j){
+            SHA = j.content.sha; DATA = d;
+            try{ localStorage.setItem(LS_FRESH, JSON.stringify({t:Date.now(), blob:blob})); }catch(e){}
+          });
+        });
+      });
+    }).catch(function(e){ if(e.conflict && left>0) return attempt(left-1); throw e; });
+  };
+  attempt(3).then(function(){
+    OPS = []; b.textContent = '저장'; toast('저장했어요 ('+n+'건). 다른 사람이 고친 내용도 같이 합쳐졌어요.'); render(); if(openId) openLead(openId);
+  }).catch(function(e){ b.disabled = false; b.textContent = '저장 ('+OPS.length+')'; toast(e.message||'저장 실패'); });
+}
+window.addEventListener('beforeunload', function(e){ if(OPS.length){ e.preventDefault(); e.returnValue = ''; } });
+
+// ---------- 계산 ----------
+function lastC(l){ var c = l.contacts||[]; for(var i=c.length-1;i>=0;i--) if(c[i].date||c[i].result) return c[i]; return null; }
+function campName(id){ var c = (DATA.campaigns||[]).filter(function(x){ return x.id===id; })[0]; return c ? c.name : id; }
+function scoped(){ return DATA.leads.filter(function(l){ return !view.camp || l.campaign===view.camp; }); }
+function filtered(){
+  var q = view.q.trim().toLowerCase(), qd = q.replace(/\D/g,''), t = today();
+  var a = scoped().filter(function(l){
+    if(view.status && l.status!==view.status) return false;
+    if(view.statSel && bucketOf(l)!==view.statSel) return false;
+    if(view.owner && (l.owner||'')!==view.owner) return false;
+    if(view.today && !(l.next && l.next<=t && !DONE[l.status])) return false;
+    if(q){
+      var hay = (l.name+' '+l.memo+' '+l.email+' '+l.group+' '+(l.contacts||[]).map(function(c){return c.result;}).join(' ')).toLowerCase();
+      if(hay.indexOf(q)<0 && !(qd.length>=3 && String(l.phone).replace(/\D/g,'').indexOf(qd)>=0)) return false;
+    }
+    return true;
+  });
+  if(view.sort){
+    var f = view.sort, val = function(l){ return f==='last' ? ((lastC(l)||{}).date||'') : f==='status' ? STATUSES.indexOf(l.status) : (l[f]==null?'':l[f]); };
+    a.sort(function(x,y){ var p = val(x), q2 = val(y); return (p<q2?-1:p>q2?1:0)*view.dir; });
+  }
+  return a;
+}
+function bucketOf(l){
+  if(l.status==='전환') return 'conv';
+  if(DONE[l.status]) return 'done';
+  return 'todo';
+}
+
+// ---------- 그리기 ----------
+function badge(st){ var c = (ST_COLOR[st]||'#eef1f6|#1d2330').split('|'); return '<span class="badge" style="background:'+c[0]+';color:'+c[1]+'">'+esc(st)+'</span>'; }
+function render(){
+  var camps = DATA.campaigns||[];
+  $('#camps').innerHTML = '<button data-c="" class="'+(view.camp?'':'on')+'">전체<small>'+DATA.leads.length+'</small></button>'
+    + camps.map(function(c){ var n = DATA.leads.filter(function(l){ return l.campaign===c.id; }).length;
+      return '<button data-c="'+c.id+'" class="'+(view.camp===c.id?'on':'')+'">'+esc(c.name)+'<small>'+n+'</small></button>'; }).join('');
+  var s = scoped(), t = today();
+  var cnt = function(f){ return s.filter(f).length; };
+  var due = cnt(function(l){ return l.next && l.next<=t && !DONE[l.status]; });
+  $('#stats').innerHTML = [
+    ['', '총 인원', s.length], ['todo', '연락 할 인원', cnt(function(l){ return bucketOf(l)==='todo'; })],
+    ['done', '연락 끝(거절·종료·2기)', cnt(function(l){ return bucketOf(l)==='done'; })], ['conv', '전환(구매)', cnt(function(l){ return bucketOf(l)==='conv'; })],
+    ['due', '오늘까지 연락', due]
+  ].map(function(x){ return '<div class="stat'+(view.statSel===x[0]&&x[0]?' sel':'')+(x[0]==='due'&&view.today?' sel':'')+'" data-b="'+x[0]+'"><b>'+x[2]+'</b><span>'+x[1]+'</span></div>'; }).join('');
+  var owners = {}; DATA.leads.forEach(function(l){ if(l.owner) owners[l.owner]=1; });
+  var fo = $('#fOwner'), cur = fo.value;
+  fo.innerHTML = '<option value="">담당 전체</option>'+Object.keys(owners).sort().map(function(o){ return '<option>'+esc(o)+'</option>'; }).join(''); fo.value = cur;
+  var rows = filtered();
+  $('#count').textContent = rows.length+'명';
+  $('#tbl tbody').innerHTML = rows.map(function(l){
+    var lc = lastC(l), tel = String(l.phone||'').replace(/[^\d+]/g,'');
+    var over = l.next && l.next<=t && !DONE[l.status];
+    return '<tr data-id="'+esc(l.id)+'"><td><b>'+esc(l.name)+'</b></td>'
+      + '<td><a href="tel:'+esc(tel)+'" onclick="event.stopPropagation()">'+esc(l.phone)+'</a></td>'
+      + '<td>'+esc(campName(l.campaign))+'</td><td>'+badge(l.status)+'</td><td>'+(l.miss||'')+'</td>'
+      + '<td class="last">'+(lc ? esc((lc.date||'').slice(5)+' '+lc.result) : '')+'</td>'
+      + '<td class="'+(over?'overdue':'')+'">'+esc((l.next||'').slice(5))+'</td><td>'+esc(l.owner)+'</td>'
+      + '<td>'+(l.purchases&&l.purchases.length ? '✔ '+esc(l.purchases.map(function(p){ return p.item; }).join(', ')) : '')+'</td></tr>';
+  }).join('');
+  $('#exported').textContent = DATA.savedAt ? '마지막 저장 '+DATA.savedAt.slice(0,16).replace('T',' ')+' (UTC)' : '엑셀에서 가져옴 '+(DATA.exportedAt||'');
+  var chip = $('#modeChip');
+  chip.textContent = TOKEN ? '편집 가능' : '보기 전용'; chip.className = 'chip'+(TOKEN?' on':'');
+  document.body.classList.toggle('editing', !!TOKEN);
+}
+
+// ---------- 상세 ----------
+var openId = null;
+function by(){ try{ return localStorage.getItem(LS_BY)||''; }catch(e){ return ''; } }
+function openLead(id){
+  var l = findLead(DATA, id); if(!l) return; openId = id;
+  var d = $('#drawer'); d.hidden = false;
+  d.innerHTML = '<h2>'+esc(l.name)+' '+badge(l.status)+'<button class="x" id="dX">닫기</button></h2>'
+    + '<div class="muted">'+esc(campName(l.campaign))+' · '+esc(l.group)+'</div>'
+    + (l.purchases||[]).map(function(p){ return '<div class="buy">구매 '+esc(p.date)+' · '+esc(p.item)+' · '+Number(p.amount||0).toLocaleString()+'원'+(p.buyer&&p.buyer!==l.name?' (실구매자 '+esc(p.buyer)+')':'')+'</div>'; }).join('')
+    + '<div class="grid2">'
+    + '<label>상태<select data-f="status">'+STATUSES.concat(STATUSES.indexOf(l.status)<0?[l.status]:[]).map(function(s){ return '<option'+(s===l.status?' selected':'')+'>'+esc(s)+'</option>'; }).join('')+'</select></label>'
+    + '<label>다음 연락일<input type="date" data-f="next" value="'+esc(l.next)+'"></label>'
+    + '<label>전화<input type="text" data-f="phone" value="'+esc(l.phone)+'"></label>'
+    + '<label>담당 상담자<input type="text" data-f="owner" value="'+esc(l.owner)+'" placeholder="예: 노성은"></label>'
+    + '<label>이름<input type="text" data-f="name" value="'+esc(l.name)+'"></label>'
+    + '<label>이메일<input type="text" data-f="email" value="'+esc(l.email)+'"></label>'
+    + '<label>부재 횟수<input type="number" min="0" data-f="miss" value="'+(l.miss||0)+'"></label>'
+    + '<label>그룹<input type="text" data-f="group" value="'+esc(l.group)+'"></label>'
+    + '</div>'
+    + '<label class="fld">메모 (관심사·안내한 내용·특이사항)<textarea data-f="memo">'+esc(l.memo)+'</textarea></label>'
+    + '<div class="sec">상담 기록 '+(l.contacts||[]).length+'건</div>'
+    + '<ul class="tl">'+(l.contacts||[]).map(function(c, i){ return '<li><span class="d">'+esc(c.date)+'</span><span class="r">'+esc(c.result)+(c.by?' <span class="by">· '+esc(c.by)+'</span>':'')+'</span><button class="edit-only" data-del="'+i+'">삭제</button></li>'; }).join('')+'</ul>'
+    + '<div class="add-c edit-only">'
+    + '<div class="quick">'+['부재중','통화 연결','문자 발송','카톡 발송','재연락 요청','무료특강 안내','거절'].map(function(q){ return '<button data-q="'+q+'">'+q+'</button>'; }).join('')+'</div>'
+    + '<div class="row"><input type="date" id="cDate" value="'+today()+'"><input type="text" id="cBy" placeholder="상담자" value="'+esc(by())+'" style="width:100px"></div>'
+    + '<textarea id="cRes" placeholder="통화 내용 (예: 통화 연결, 2기 관심 있음 · 1월에 다시 연락 원함)"></textarea>'
+    + '<div class="row"><button class="pri" id="cAdd">기록 추가</button><span class="muted">추가 후 맨 위 [저장]을 눌러야 모두에게 반영돼요</span></div>'
+    + '</div>'
+    + '<div class="edit-only" style="margin-top:24px"><button id="dDel">이 리드 삭제</button></div>';
+  $('#dX').onclick = closeLead;
+  d.querySelectorAll('[data-f]').forEach(function(el){
+    el.addEventListener('change', function(){
+      var f = el.getAttribute('data-f'), v = f==='miss' ? Number(el.value||0) : el.value;
+      if(l[f]===v) return;
+      push({t:'set', id:l.id, f:f, v:v}); render();
+      if(f==='status') openLead(l.id);
+    });
+  });
+  d.querySelectorAll('[data-q]').forEach(function(b){ b.onclick = function(){ var r = $('#cRes'); r.value = b.getAttribute('data-q') + (r.value ? ', '+r.value : ''); r.focus(); }; });
+  d.querySelectorAll('[data-del]').forEach(function(b){ b.onclick = function(){
+    var c = l.contacts[Number(b.getAttribute('data-del'))];
+    if(c && confirm('이 기록을 지울까요?\n'+c.date+' '+c.result)){ push({t:'delC', id:l.id, c:{date:c.date, result:c.result, by:c.by||''}}); render(); openLead(l.id); }
+  }; });
+  var add = $('#cAdd');
+  if(add) add.onclick = function(){
+    var res = $('#cRes').value.trim(); if(!res) return toast('통화 내용을 적어 주세요');
+    var who = $('#cBy').value.trim(); try{ localStorage.setItem(LS_BY, who); }catch(e){}
+    push({t:'addC', id:l.id, c:{date:$('#cDate').value||today(), result:res, by:who}});
+    if(/^부재/.test(res)){
+      var m = (l.miss||0)+1; push({t:'set', id:l.id, f:'miss', v:m});
+      if(m>=4 && !DONE[l.status]) { push({t:'set', id:l.id, f:'status', v:'종료(부재 4회+)'}); toast('부재 4회째라 종료로 바꿨어요 (상태에서 되돌릴 수 있어요)'); }
+      else if(l.status==='신규') push({t:'set', id:l.id, f:'status', v:'부재중'});
+    } else if(/^거절/.test(res) && !DONE[l.status]) push({t:'set', id:l.id, f:'status', v:'거절'});
+    else if(/^재연락 요청/.test(res) && (l.status==='신규'||l.status==='부재중')) push({t:'set', id:l.id, f:'status', v:'재연락'});
+    if(who && !l.owner) push({t:'set', id:l.id, f:'owner', v:who});
+    render(); openLead(l.id);
+  };
+  var del = $('#dDel');
+  if(del) del.onclick = function(){ if(confirm(l.name+' 리드를 삭제할까요? (저장해야 반영)')){ push({t:'del', id:l.id}); closeLead(); render(); } };
+}
+function closeLead(){ openId = null; $('#drawer').hidden = true; }
+
+// ---------- 새 리드 ----------
+function modal(html){
+  var bg = document.createElement('div'); bg.className = 'modal-bg';
+  bg.innerHTML = '<div class="modal">'+html+'</div>';
+  bg.addEventListener('click', function(e){ if(e.target===bg) bg.remove(); });
+  document.body.appendChild(bg); return bg;
+}
+function addLead(){
+  var m = modal('<h3>리드 추가</h3>'
+    + '<div class="grid2"><label>이름<input id="nN"></label><label>전화<input id="nP" placeholder="010-0000-0000"></label>'
+    + '<label>광고/그룹<select id="nC">'+(DATA.campaigns||[]).map(function(c){ return '<option value="'+c.id+'"'+(c.id===view.camp?' selected':'')+'>'+esc(c.name)+'</option>'; }).join('')+'<option value="__new">+ 새 광고 만들기</option></select></label>'
+    + '<label>이메일<input id="nE"></label></div>'
+    + '<label class="fld">새 광고 이름 (새로 만들 때만)<input id="nCN" placeholder="예: AI 아티스트 2기 [잠재고객]"></label>'
+    + '<label class="fld">메모<textarea id="nM"></textarea></label>'
+    + '<div class="btns"><button id="nX">취소</button><button class="pri" id="nOk">추가</button></div>');
+  m.querySelector('#nX').onclick = function(){ m.remove(); };
+  m.querySelector('#nOk').onclick = function(){
+    var name = m.querySelector('#nN').value.trim(), phone = m.querySelector('#nP').value.trim();
+    if(!name && !phone) return toast('이름이나 전화를 적어 주세요');
+    var camp = m.querySelector('#nC').value;
+    if(camp==='__new'){
+      var cn = m.querySelector('#nCN').value.trim(); if(!cn) return toast('새 광고 이름을 적어 주세요');
+      camp = 'c'+Date.now().toString(36);
+      push({t:'camp', camp:{id:camp, name:cn, period:today().slice(5)+'~', cpl:null, course:''}});
+    }
+    var lead = {id:camp+'-'+Date.now().toString(36), campaign:camp, name:name, phone:phone, email:m.querySelector('#nE').value.trim(),
+      status:'신규', miss:0, group:'직접 추가 '+today().slice(5), contacts:[], memo:m.querySelector('#nM').value.trim(), next:'', owner:'', purchases:[], updated:today()};
+    push({t:'add', lead:lead}); m.remove(); render(); openLead(lead.id);
+  };
+}
+
+// ---------- 보고 텍스트 (솔님 포맷) ----------
+function report(){
+  var s = scoped(), c = (DATA.campaigns||[]).filter(function(x){ return x.id===view.camp; })[0];
+  var n = function(f){ return s.filter(f).length; };
+  var st = function(name){ return n(function(l){ return l.status===name; }); };
+  var rej = st('거절')+st('수신거부')+st('번호오류')+st('종료(부재 4회+)'), hope = st('2기 희망');
+  var m1 = n(function(l){ return l.status==='부재중' && (l.miss||1)<=1; }), m2 = n(function(l){ return l.status==='부재중' && l.miss===2; }), m3 = n(function(l){ return l.status==='부재중' && l.miss>=3; });
+  var nw = st('신규'), re = st('재연락')+st('무료특강 후 재연락'), od = st('원데이 구매·재연락');
+  var items = {}; s.forEach(function(l){ (l.purchases||[]).forEach(function(p){ var k = /ARTIST/.test(p.item) ? 'AI 아티스트 1기' : p.item; items[k] = (items[k]||0)+1; }); });
+  var d = new Date(), title = '잠재고객 보고 ('+(d.getMonth()+1)+'/'+d.getDate()+')'+(c && c.cpl ? ' 단가 '+c.cpl+'원' : '')+(c ? ' - '+c.name : '');
+  var conv = n(function(l){ return (l.purchases||[]).length; });
+  var txt = title+'\n\n총 모집인원 : '+s.length+'명\n\n'
+    + '1. 연락한 인원 : '+(rej+hope)+'명\n거절 : '+rej+'명\n2기 희망 : '+hope+'명\n\n'
+    + '1. 연락 할 인원 : '+(m1+m2+m3+nw+re+od)+'명\n부재중 1회 : '+m1+'명\n부재중 2회 : '+m2+'명\n부재중 3회 : '+m3+'명\n신규 연락 예정 : '+nw+'명\n재연락 진행중 : '+re+'명\n원데이 신청자 재연락 : '+od+'명\n\n'
+    + Object.keys(items).map(function(k){ return k+' : '+items[k]+'명'; }).join('\n') + (Object.keys(items).length?'\n\n':'')
+    + '전환 : '+conv+'명';
+  var m = modal('<h3>보고 텍스트</h3><div class="hint">위 광고 탭에서 고른 범위로 세요 (지금: '+esc(c?c.name:'전체')+'). 숫자는 상태 칸 기준이에요.</div><textarea id="rT">'+esc(txt)+'</textarea>'
+    + '<div class="btns"><button id="rX">닫기</button><button class="pri" id="rC">복사</button></div>');
+  m.querySelector('#rX').onclick = function(){ m.remove(); };
+  m.querySelector('#rC').onclick = function(){ navigator.clipboard.writeText(m.querySelector('#rT').value).then(function(){ toast('복사했어요'); }); };
+}
+
+// ---------- 편집 설정 (토큰) ----------
+function editSetup(){
+  if(TOKEN){
+    var m0 = modal('<h3>편집 설정</h3><div class="hint">이 비밀번호로 편집이 열려 있어요. 토큰을 바꾸려면 새 토큰을 넣으세요.</div>'
+      + '<label class="fld">새 GitHub 토큰<input type="password" id="tk" placeholder="github_pat_..."></label><div class="err" id="tkErr"></div>'
+      + '<div class="btns"><button id="tX">닫기</button><button class="pri" id="tOk">바꾸기</button></div>');
+    m0.querySelector('#tX').onclick = function(){ m0.remove(); };
+    m0.querySelector('#tOk').onclick = function(){ setToken(m0); };
+    return;
+  }
+  var m = modal('<h3>편집 설정 (처음 한 번만)</h3>'
+    + '<div class="hint">GitHub 토큰을 한 번 넣으면, 지금 비밀번호로 잠가서 저장소에 올려요. 그다음부터는 <b>모든 기기에서 비밀번호만</b>으로 편집할 수 있어요.<br>'
+    + '1) <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">여기서 토큰 만들기</a> (HyeonsuGAMSUNG 계정 로그인)<br>'
+    + '2) Token name: consult · Expiration: 1년<br>3) Repository access: <b>Only select repositories</b> → <b>consult</b><br>'
+    + '4) Permissions → Repository permissions → <b>Contents: Read and write</b><br>5) Generate token → 나온 github_pat_... 를 아래에 붙여넣기</div>'
+    + '<label class="fld">GitHub 토큰<input type="password" id="tk" placeholder="github_pat_..." autocomplete="off"></label><div class="err" id="tkErr"></div>'
+    + '<div class="btns"><button id="tX">취소</button><button class="pri" id="tOk">저장하고 편집 켜기</button></div>');
+  m.querySelector('#tX').onclick = function(){ m.remove(); };
+  m.querySelector('#tOk').onclick = function(){ setToken(m); };
+}
+function setToken(m){
+  var tok = m.querySelector('#tk').value.trim(), err = m.querySelector('#tkErr');
+  if(!tok) { err.textContent = '토큰을 넣어 주세요'; return; }
+  var old = TOKEN; TOKEN = tok;
+  gh('').then(function(r){ if(!r.ok) throw new Error('토큰으로 저장소에 접근할 수 없어요 ('+r.status+')'); return r.json(); })
+  .then(function(repo){ if(!repo.permissions || !repo.permissions.push) throw new Error('쓰기 권한(Contents: Read and write)이 없는 토큰이에요'); return enc(tok, PW); })
+  .then(function(blob){ return ghGet(ADMIN_PATH).then(function(cur){ return ghPut(ADMIN_PATH, JSON.stringify(blob)+'\n', cur?cur.sha:null, 'consult: 편집 설정 ('+device()+')'); }); })
+  .then(function(){ return loadData(); }).then(function(txt){ DATA = JSON.parse(txt); m.remove(); render(); toast('편집을 켰어요. 1분쯤 뒤부터 다른 기기도 비밀번호만으로 편집돼요.'); })
+  .catch(function(e){ TOKEN = old; err.textContent = e.message||'실패했어요'; });
+}
+
+// ---------- 이벤트 ----------
+function start(){
+  $('#lock').hidden = true; $('#app').hidden = false;
+  var fs = $('#fStatus'); fs.innerHTML = '<option value="">상태 전체</option>'+STATUSES.map(function(s){ return '<option>'+s+'</option>'; }).join('');
+  render();
+}
+$('#camps').addEventListener('click', function(e){ var b = e.target.closest('button'); if(!b) return; view.camp = b.getAttribute('data-c'); render(); });
+$('#stats').addEventListener('click', function(e){
+  var b = e.target.closest('.stat'); if(!b) return; var k = b.getAttribute('data-b');
+  if(k==='due'){ view.today = !view.today; $('#fToday').checked = view.today; view.statSel = ''; }
+  else { view.statSel = (view.statSel===k ? '' : k); view.today = false; $('#fToday').checked = false; }
+  render();
+});
+$('#q').addEventListener('input', function(){ view.q = this.value; render(); });
+$('#fStatus').addEventListener('change', function(){ view.status = this.value; render(); });
+$('#fOwner').addEventListener('change', function(){ view.owner = this.value; render(); });
+$('#fToday').addEventListener('change', function(){ view.today = this.checked; render(); });
+$('#tbl thead').addEventListener('click', function(e){ var th = e.target.closest('th[data-sort]'); if(!th) return; var f = th.getAttribute('data-sort'); view.dir = view.sort===f ? -view.dir : 1; view.sort = f; render(); });
+$('#tbl tbody').addEventListener('click', function(e){ var tr = e.target.closest('tr[data-id]'); if(tr) openLead(tr.getAttribute('data-id')); });
+$('#btnReport').onclick = report;
+$('#btnAdd').onclick = addLead;
+$('#btnEdit').onclick = editSetup;
+$('#btnSave').onclick = save;
+$('#btnLock').onclick = function(){ if(OPS.length && !confirm('저장 안 한 변경이 있어요. 버리고 잠글까요?')) return; try{ localStorage.removeItem(LS_PW); }catch(e){} OPS = []; location.reload(); };
+document.addEventListener('keydown', function(e){ if(e.key==='Escape') closeLead(); });
+
+function tryPw(pw, remember){
+  $('#pwErr').textContent = '여는 중…';
+  return unlock(pw, remember).then(start).catch(function(){ PW = null; TOKEN = null; $('#pwErr').textContent = '비밀번호가 맞지 않아요'; try{ localStorage.removeItem(LS_PW); }catch(e){} });
+}
+$('#pwGo').onclick = function(){ tryPw($('#pw').value, $('#pwRemember').checked); };
+$('#pw').addEventListener('keydown', function(e){ if(e.key==='Enter') $('#pwGo').click(); });
+if(!window.crypto || !crypto.subtle){ $('#pwErr').textContent = '이 브라우저에서는 열 수 없어요 (https 필요)'; }
+else { var saved = null; try{ saved = localStorage.getItem(LS_PW); }catch(e){} if(saved) tryPw(saved, true); }
+})();
