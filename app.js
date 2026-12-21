@@ -9,9 +9,7 @@ var GH = {owner:'HyeonsuGAMSUNG', repo:'consult', branch:'main'};
 var DATA_PATH = 'data/leads.enc.json', ADMIN_PATH = 'data/admin.enc.json';
 var LS_PW = 'consult_pw_v1', LS_BY = 'consult_by_v1', LS_FRESH = 'consult_fresh_v1';
 var STATUSES = ['신규','부재중','재연락','무료특강 후 재연락','원데이 구매·재연락','2기 희망','전환','거절','수신거부','번호오류','종료(부재 4회+)'];
-var ST_COLOR = {'신규':'#e7f5ff|#1864ab','부재중':'#fff4e6|#d9480f','재연락':'#fff9db|#946c00','무료특강 후 재연락':'#f3f0ff|#5f3dc4',
-  '원데이 구매·재연락':'#e6fcf5|#087f5b','2기 희망':'#e3fafc|#0b7285','전환':'#d3f9d8|#2b8a3e','거절':'#f1f3f5|#495057',
-  '수신거부':'#f1f3f5|#495057','번호오류':'#f1f3f5|#495057','종료(부재 4회+)':'#f1f3f5|#868e96'};
+var ST_HUE = {'신규':210,'부재중':28,'재연락':50,'무료특강 후 재연락':265,'원데이 구매·재연락':175,'2기 희망':190,'전환':140};   // 없는 상태(거절·종료 등)는 회색
 var DONE = {'거절':1,'수신거부':1,'번호오류':1,'종료(부재 4회+)':1,'2기 희망':1,'전환':1};
 
 var PW = null, TOKEN = null, DATA = null, SHA = null, OPS = [];
@@ -107,14 +105,15 @@ function applyOp(d, op){
   else if(op.t==='del'){ d.leads = d.leads.filter(function(x){ return x.id!==op.id; }); }
   else if(op.t==='camp'){ d.campaigns = d.campaigns||[]; if(!d.campaigns.some(function(c){ return c.id===op.camp.id; })) d.campaigns.push(op.camp); }
 }
+function saveUI(text, off){ ['#btnSave','#dSave'].forEach(function(s){ var b = $(s); if(b){ b.textContent = text; b.disabled = off; } }); }
 function push(op){
   op.at = today();
   OPS.push(op); applyOp(DATA, op);
-  var b = $('#btnSave'); b.disabled = false; b.textContent = '저장 ('+OPS.length+')';
+  saveUI('저장 ('+OPS.length+')', false);
 }
 function save(){
   if(!OPS.length || !TOKEN) return;
-  var b = $('#btnSave'); b.disabled = true; b.textContent = '저장 중…';
+  saveUI('저장 중…', true);
   var n = OPS.length, ops = OPS.slice();
   var attempt = function(left){
     return ghGet(DATA_PATH).then(function(f){
@@ -125,7 +124,7 @@ function save(){
         var out = JSON.stringify(d);
         return enc(out, PW).then(function(blob){
           return ghPut(DATA_PATH, JSON.stringify(blob)+'\n', f.sha, 'consult: 상담 기록 '+n+'건 저장 ('+device()+')').then(function(j){
-            SHA = j.content.sha; DATA = d;
+            SHA = j.content.sha; OPS = OPS.slice(n); OPS.forEach(function(op){ applyOp(d, op); }); DATA = d;
             try{ localStorage.setItem(LS_FRESH, JSON.stringify({t:Date.now(), blob:blob})); }catch(e){}
           });
         });
@@ -133,8 +132,8 @@ function save(){
     }).catch(function(e){ if(e.conflict && left>0) return attempt(left-1); throw e; });
   };
   attempt(3).then(function(){
-    OPS = []; b.textContent = '저장'; toast('저장했어요 ('+n+'건). 다른 사람이 고친 내용도 같이 합쳐졌어요.'); render(); if(openId) openLead(openId);
-  }).catch(function(e){ b.disabled = false; b.textContent = '저장 ('+OPS.length+')'; toast(e.message||'저장 실패'); });
+    saveUI(OPS.length ? '저장 ('+OPS.length+')' : '저장', !OPS.length); toast('저장했어요 ('+n+'건). 다른 사람이 고친 내용도 같이 합쳐졌어요.'); render(); if(openId) openLead(openId);
+  }).catch(function(e){ saveUI('저장 ('+OPS.length+')', false); toast(e.message||'저장 실패'); });
 }
 window.addEventListener('beforeunload', function(e){ if(OPS.length){ e.preventDefault(); e.returnValue = ''; } });
 
@@ -168,7 +167,7 @@ function bucketOf(l){
 }
 
 // ---------- 그리기 ----------
-function badge(st){ var c = (ST_COLOR[st]||'#eef1f6|#1d2330').split('|'); return '<span class="badge" style="background:'+c[0]+';color:'+c[1]+'">'+esc(st)+'</span>'; }
+function badge(st){ var h = ST_HUE[st]; return '<span class="badge'+(h==null?' off':'')+'"'+(h==null?'':' style="--h:'+h+'"')+'>'+esc(st)+'</span>'; }
 function render(){
   var camps = DATA.campaigns||[];
   $('#camps').innerHTML = '<button data-c="" class="'+(view.camp?'':'on')+'">전체<small>'+DATA.leads.length+'</small></button>'
@@ -190,13 +189,12 @@ function render(){
   $('#tbl tbody').innerHTML = rows.map(function(l){
     var lc = lastC(l), tel = String(l.phone||'').replace(/[^\d+]/g,'');
     var over = l.next && l.next<=t && !DONE[l.status];
-    return '<tr data-id="'+esc(l.id)+'"><td><b>'+esc(l.name)+'</b></td>'
-      + '<td><a href="tel:'+esc(tel)+'" onclick="event.stopPropagation()">'+esc(l.phone)+'</a></td>'
-      + '<td>'+esc(campName(l.campaign))+'</td><td>'+badge(l.status)+'</td><td>'+(l.miss||'')+'</td>'
-      + '<td class="last">'+(lc ? esc((lc.date||'').slice(5)+' '+lc.result) : '')+'</td>'
-      + '<td class="'+(over?'overdue':'')+'">'+esc((l.next||'').slice(5))+'</td><td>'+esc(l.owner)+'</td>'
-      + '<td>'+(l.purchases&&l.purchases.length ? '✔ '+esc(l.purchases.map(function(p){ return p.item; }).join(', ')) : '')+'</td></tr>';
-  }).join('');
+    return '<tr tabindex="0" data-id="'+esc(l.id)+'"'+(DONE[l.status]&&l.status!=='전환'&&l.status!=='2기 희망'?' class="done"':'')+'><td><div class="nm">'+esc(l.name)+'</div><div class="camp">'+esc(campName(l.campaign))+'</div></td>'
+      + '<td><a class="tel" href="tel:'+esc(tel)+'" onclick="event.stopPropagation()">'+esc(l.phone)+'</a></td>'
+      + '<td>'+badge(l.status)+(l.miss?'<span class="miss">부재 '+l.miss+'회</span>':'')+'</td>'
+      + '<td class="last">'+(lc ? '<div class="d">'+esc((lc.date||'').slice(5).replace('-','/'))+'</div><div class="t" title="'+esc(lc.result)+'">'+esc(lc.result)+'</div>' : '')+(l.purchases&&l.purchases.length ? '<div class="bought">구매: '+esc(l.purchases.map(function(p){ return p.item; }).join(', '))+'</div>' : '')+'</td>'
+      + '<td>'+(l.next?'<span class="next'+(over?' overdue':'')+'">'+esc(l.next.slice(5).replace('-','/'))+'</span>':'')+'</td><td>'+esc(l.owner)+'</td></tr>';
+  }).join('') || '<tr><td colspan="6" class="none">조건에 맞는 사람이 없어요</td></tr>';
   $('#exported').textContent = DATA.savedAt ? '마지막 저장 '+DATA.savedAt.slice(0,16).replace('T',' ')+' (UTC)' : '엑셀에서 가져옴 '+(DATA.exportedAt||'');
   var chip = $('#modeChip');
   chip.textContent = TOKEN ? '편집 가능' : '보기 전용'; chip.className = 'chip'+(TOKEN?' on':'');
@@ -209,7 +207,7 @@ function by(){ try{ return localStorage.getItem(LS_BY)||''; }catch(e){ return ''
 function openLead(id){
   var l = findLead(DATA, id); if(!l) return; openId = id;
   var d = $('#drawer'); d.hidden = false;
-  d.innerHTML = '<h2>'+esc(l.name)+' '+badge(l.status)+'<button class="x" id="dX">닫기</button></h2>'
+  d.innerHTML = '<h2>'+esc(l.name)+' '+badge(l.status)+'<span class="x"><button class="pri edit-only" id="dSave"'+(OPS.length?'':' disabled')+'>저장'+(OPS.length?' ('+OPS.length+')':'')+'</button> <button id="dX">닫기</button></span></h2>'
     + '<div class="muted">'+esc(campName(l.campaign))+' · '+esc(l.group)+'</div>'
     + (l.purchases||[]).map(function(p){ return '<div class="buy">구매 '+esc(p.date)+' · '+esc(p.item)+' · '+Number(p.amount||0).toLocaleString()+'원'+(p.buyer&&p.buyer!==l.name?' (실구매자 '+esc(p.buyer)+')':'')+'</div>'; }).join('')
     + '<div class="grid2">'
@@ -229,10 +227,10 @@ function openLead(id){
     + '<div class="quick">'+['부재중','통화 연결','문자 발송','카톡 발송','재연락 요청','무료특강 안내','거절'].map(function(q){ return '<button data-q="'+q+'">'+q+'</button>'; }).join('')+'</div>'
     + '<div class="row"><input type="date" id="cDate" value="'+today()+'"><input type="text" id="cBy" placeholder="상담자" value="'+esc(by())+'" style="width:100px"></div>'
     + '<textarea id="cRes" placeholder="통화 내용 (예: 통화 연결, 2기 관심 있음 · 1월에 다시 연락 원함)"></textarea>'
-    + '<div class="row"><button class="pri" id="cAdd">기록 추가</button><span class="muted">추가 후 맨 위 [저장]을 눌러야 모두에게 반영돼요</span></div>'
+    + '<div class="row"><button class="pri" id="cAdd">기록 추가</button><span class="muted">추가 후 위쪽 [저장]을 눌러야 모두에게 반영돼요</span></div>'
     + '</div>'
     + '<div class="edit-only" style="margin-top:24px"><button id="dDel">이 리드 삭제</button></div>';
-  $('#dX').onclick = closeLead;
+  $('#dX').onclick = closeLead; $('#dSave').onclick = save;
   d.querySelectorAll('[data-f]').forEach(function(el){
     el.addEventListener('change', function(){
       var f = el.getAttribute('data-f'), v = f==='miss' ? Number(el.value||0) : el.value;
@@ -374,6 +372,7 @@ $('#btnEdit').onclick = editSetup;
 $('#btnSave').onclick = save;
 $('#btnLock').onclick = function(){ if(OPS.length && !confirm('저장 안 한 변경이 있어요. 버리고 잠글까요?')) return; try{ localStorage.removeItem(LS_PW); }catch(e){} OPS = []; location.reload(); };
 document.addEventListener('keydown', function(e){ if(e.key==='Escape') closeLead(); });
+$('#tbl tbody').addEventListener('keydown', function(e){ if(e.key==='Enter' && e.target.matches('tr[data-id]')) openLead(e.target.getAttribute('data-id')); });
 
 function tryPw(pw, remember){
   $('#pwErr').textContent = '여는 중…';
