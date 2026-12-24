@@ -304,7 +304,7 @@ function renderList(force){
   NEXTDAY = '';
   if(!all.some(dueNow)) NEXTDAY = all.map(dueDate).filter(Boolean).sort()[0]||'';
   $('#viewOnly').hidden = !!TOKEN;
-  $('#whoList').innerHTML = names.map(function(n){ return '<button data-n="'+esc(n)+'" aria-pressed="'+(n===me)+'" class="'+(n===me?'on':'')+'">'+(n===me?'✓ ':'')+esc(n)+'</button>'; }).join('')+'<button class="edit-only" data-edit>'+(names.length?'이름 관리':'+ 상담자 이름 넣기')+'</button>';
+  $('#whoList').innerHTML = names.map(function(n){ return '<button data-n="'+esc(n)+'" role="radio" aria-checked="'+(n===me)+'" class="nmchk'+(n===me?' on':'')+'"><i>'+(n===me?'✓':'')+'</i>'+esc(n)+'</button>'; }).join('')+'<button class="edit-only" data-edit>'+(names.length?'이름 추가·삭제':'+ 상담자 이름 넣기')+'</button>';
   $('#flts').innerHTML = FLT.map(function(f){ return '<button data-v="'+f[0]+'" class="'+(flt===f[0]?'on':'')+'">'+(f[0]==='due' && NEXTDAY ? '먼저 할 사람 ('+md(NEXTDAY)+')' : f[1])+' <b>'+all.filter(function(l){ return inFlt(l, f[0]); }).length+'</b></button>'; }).join('');
   var q = wq.trim().toLowerCase(), qd = digits(q), num = {};
   all.forEach(function(l, i){ num[l.id] = i+1; });
@@ -486,7 +486,7 @@ function editSetup(){
     m0.querySelector('#tOk').onclick = function(){ setToken(m0); };
     return;
   }
-  var url = 'https://github.com/settings/personal-access-tokens/new?name=consult&description=HS+consult+board&target_name=HyeonsuGAMSUNG&expires_in=366&contents=write';
+  var url = 'https://github.com/settings/personal-access-tokens/new?name=consult&description=HS+consult+board&target_name=HyeonsuGAMSUNG&expires_in=365&contents=write';
   var m = modal('<h3>체크 켜기 (처음 한 번만)</h3>'
     + '<div class="hint">한 번만 하면 그다음부터는 <b>누구나 비밀번호만 치면 바로 체크</b>할 수 있어요.<br>'
     + '1) <a href="'+url+'" target="_blank" rel="noopener"><b>여기를 눌러 GitHub 열기</b></a> (HyeonsuGAMSUNG 계정 로그인. 이름·기간·권한은 채워져 있어요)<br>'

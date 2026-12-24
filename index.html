@@ -7,7 +7,7 @@
 <title>HS 상담 보드</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gothic+A1:wght@700;900&family=Noto+Sans+KR:wght@400;600;700;800&display=swap">
-<link rel="stylesheet" href="style.css?v=10">
+<link rel="stylesheet" href="style.css?v=11">
 </head>
 <body>
 <div id="lock" class="lock">
@@ -38,7 +38,7 @@
   </header>
 
   <main class="wrap day" id="vToday">
-    <div id="whoBar" class="whobar"><strong>상담자</strong><div id="whoList" class="chips"></div><span class="muted">내 이름을 눌러 두면, 체크할 때 이름과 날짜가 자동으로 들어가고 저장돼요</span></div>
+    <div id="whoBar" class="whobar"><strong>상담자</strong><div id="whoList" class="chips" role="radiogroup" aria-label="상담자"></div><span class="muted">내 이름을 체크해 두면, 체크할 때 이름과 날짜가 자동으로 들어가고 저장돼요</span></div>
     <div id="viewOnly" class="notice" hidden>
       <span>아직 체크를 저장할 수 없어요. [체크 켜기]를 한 번만 해 두면, 다음부터는 누구나 비밀번호만 치고 바로 체크할 수 있어요.</span>
       <button id="viewOnlyBtn" class="pri">체크 켜기</button>
@@ -73,6 +73,6 @@
 
 <aside id="drawer" class="drawer" hidden></aside>
 <div id="toast" class="toast" hidden></div>
-<script src="app.js?v=10"></script>
+<script src="app.js?v=11"></script>
 </body>
 </html>
