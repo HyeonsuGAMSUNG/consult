@@ -5,6 +5,13 @@
  */
 (function(){
 'use strict';
+// 브라우저가 예전 화면을 기억하고 있으면 새 버전으로 바꿔 열기
+(function(){
+  var s = document.querySelector('script[src*="app.js?v="]'), my = s && +(s.getAttribute('src').match(/v=(\d+)/)||[])[1]; if(!my) return;
+  fetch('index.html?t='+Date.now(), {cache:'no-store'}).then(function(r){ return r.text(); }).then(function(x){
+    var n = +(x.match(/app\.js\?v=(\d+)/)||[])[1]; if(n>my && location.search!=='?v='+n && !OPS.length) location.replace(location.pathname+'?v='+n);
+  }).catch(function(){});
+})();
 var GH = {owner:'HyeonsuGAMSUNG', repo:'consult', branch:'main'};
 var DATA_PATH = 'data/leads.enc.json', ADMIN_PATH = 'data/admin.enc.json';
 var LS_PW = 'consult_pw_v1', LS_BY = 'consult_by_v1', LS_FRESH = 'consult_fresh_v1';
@@ -49,7 +56,7 @@ function gh(path, o){
 function ghGet(path){
   return gh('/contents/'+path+'?ref='+GH.branch).then(function(r){
     if(r.status===404) return null;
-    if(r.status===401||r.status===403) throw new Error('토큰 권한이 없거나 만료됐어요. [편집 설정]에서 새 토큰을 넣어 주세요.');
+    if(r.status===401||r.status===403) throw new Error('토큰 권한이 없거나 만료됐어요. [전체 명단] 맨 아래 [저장 토큰 바꾸기]에 새 토큰을 넣어 주세요.');
     if(!r.ok) throw new Error(path+' 읽기 실패 ('+r.status+')');
     return r.json();
   }).then(function(j){ return j ? {sha:j.sha, text:b64utf8(j.content)} : null; });
@@ -58,7 +65,7 @@ function ghPut(path, text, sha, msg){
   var body = {message:msg, content:utf8b64(text), branch:GH.branch}; if(sha) body.sha = sha;
   return gh('/contents/'+path, {method:'PUT', body:JSON.stringify(body)}).then(function(r){
     if(r.status===409||r.status===422) { var e = new Error('conflict'); e.conflict = true; throw e; }
-    if(r.status===401||r.status===403) throw new Error('토큰 권한이 없거나 만료됐어요. [편집 설정]에서 새 토큰을 넣어 주세요.');
+    if(r.status===401||r.status===403) throw new Error('토큰 권한이 없거나 만료됐어요. [전체 명단] 맨 아래 [저장 토큰 바꾸기]에 새 토큰을 넣어 주세요.');
     if(!r.ok) throw new Error('저장 실패 ('+r.status+')');
     return r.json();
   });
@@ -479,13 +486,14 @@ function editSetup(){
     m0.querySelector('#tOk').onclick = function(){ setToken(m0); };
     return;
   }
-  var m = modal('<h3>편집 설정 (처음 한 번만)</h3>'
-    + '<div class="hint">GitHub 토큰을 한 번 넣으면, 지금 비밀번호로 잠가서 저장소에 올려요. 그다음부터는 <b>모든 기기에서 비밀번호만</b>으로 편집할 수 있어요.<br>'
-    + '1) <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">여기서 토큰 만들기</a> (HyeonsuGAMSUNG 계정 로그인)<br>'
-    + '2) Token name: consult · Expiration: 1년<br>3) Repository access: <b>Only select repositories</b> → <b>consult</b><br>'
-    + '4) Permissions → Repository permissions → <b>Contents: Read and write</b><br>5) Generate token → 나온 github_pat_... 를 아래에 붙여넣기</div>'
+  var url = 'https://github.com/settings/personal-access-tokens/new?name=consult&description=HS+consult+board&target_name=HyeonsuGAMSUNG&expires_in=366&contents=write';
+  var m = modal('<h3>체크 켜기 (처음 한 번만)</h3>'
+    + '<div class="hint">한 번만 하면 그다음부터는 <b>누구나 비밀번호만 치면 바로 체크</b>할 수 있어요.<br>'
+    + '1) <a href="'+url+'" target="_blank" rel="noopener"><b>여기를 눌러 GitHub 열기</b></a> (HyeonsuGAMSUNG 계정 로그인. 이름·기간·권한은 채워져 있어요)<br>'
+    + '2) Repository access에서 <b>Only select repositories</b> → <b>consult</b> 고르기<br>'
+    + '3) 맨 아래 초록 버튼 <b>Generate token</b> 누르고, 나온 github_pat_... 복사<br>4) 아래에 붙여넣고 [체크 켜기]</div>'
     + '<label class="fld">GitHub 토큰<input type="password" id="tk" placeholder="github_pat_..." autocomplete="off"></label><div class="err" id="tkErr"></div>'
-    + '<div class="btns"><button id="tX">취소</button><button class="pri" id="tOk">저장하고 편집 켜기</button></div>');
+    + '<div class="btns"><button id="tX">취소</button><button class="pri" id="tOk">체크 켜기</button></div>');
   m.querySelector('#tX').onclick = function(){ m.remove(); };
   m.querySelector('#tOk').onclick = function(){ setToken(m); };
 }
@@ -496,7 +504,7 @@ function setToken(m){
   gh('').then(function(r){ if(!r.ok) throw new Error('토큰으로 저장소에 접근할 수 없어요 ('+r.status+')'); return r.json(); })
   .then(function(repo){ if(!repo.permissions || !repo.permissions.push) throw new Error('쓰기 권한(Contents: Read and write)이 없는 토큰이에요'); return enc(tok, PW); })
   .then(function(blob){ return ghGet(ADMIN_PATH).then(function(cur){ return ghPut(ADMIN_PATH, JSON.stringify(blob)+'\n', cur?cur.sha:null, 'consult: 편집 설정 ('+device()+')'); }); })
-  .then(function(){ return loadData(); }).then(function(txt){ DATA = JSON.parse(txt); m.remove(); render(); toast('편집을 켰어요. 1분쯤 뒤부터 다른 기기도 비밀번호만으로 편집돼요.'); })
+  .then(function(){ return loadData(); }).then(function(txt){ DATA = JSON.parse(txt); m.remove(); render(); toast('이제 체크할 수 있어요. 1분쯤 뒤부터는 다른 기기에서도 비밀번호만 치면 돼요.'); })
   .catch(function(e){ TOKEN = old; err.textContent = e.message||'실패했어요'; });
 }
 
@@ -552,7 +560,7 @@ $('#tbl thead').addEventListener('click', function(e){ var th = e.target.closest
 $('#tbl tbody').addEventListener('click', function(e){ var tr = e.target.closest('tr[data-id]'); if(tr) openLead(tr.getAttribute('data-id')); });
 $('#btnReport').onclick = report;
 $('#btnAdd').onclick = addLead;
-$('#btnEdit').onclick = editSetup;
+$('#btnEdit').onclick = editSetup; $('#btnEdit2').onclick = editSetup;
 $('#btnSave').onclick = function(){ save(); };
 $('#btnLock').onclick = function(){ if(OPS.length && !confirm('저장 안 한 변경이 있어요. 버리고 잠글까요?')) return; try{ localStorage.removeItem(LS_PW); }catch(e){} OPS = []; location.reload(); };
 document.addEventListener('keydown', function(e){ if(e.key==='Escape') closeLead(); });

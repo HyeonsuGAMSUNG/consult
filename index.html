@@ -7,7 +7,7 @@
 <title>HS 상담 보드</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gothic+A1:wght@700;900&family=Noto+Sans+KR:wght@400;600;700;800&display=swap">
-<link rel="stylesheet" href="style.css?v=9">
+<link rel="stylesheet" href="style.css?v=10">
 </head>
 <body>
 <div id="lock" class="lock">
@@ -29,7 +29,7 @@
         <span id="modeChip" class="chip"></span>
         <button id="btnReport">보고 텍스트</button>
         <button id="btnAdd" class="edit-only">+ 리드 추가</button>
-        <button id="btnEdit">편집 설정</button>
+        <button id="btnEdit">체크 켜기</button>
         <button id="btnSave" class="pri edit-only" disabled>저장</button>
         <button id="btnLock" title="이 기기에서 잠그기">잠금</button>
       </div>
@@ -40,8 +40,8 @@
   <main class="wrap day" id="vToday">
     <div id="whoBar" class="whobar"><strong>상담자</strong><div id="whoList" class="chips"></div><span class="muted">내 이름을 눌러 두면, 체크할 때 이름과 날짜가 자동으로 들어가고 저장돼요</span></div>
     <div id="viewOnly" class="notice" hidden>
-      <span>아직 보기 전용이라 기록을 넣을 수 없어요. 편집 설정을 한 번만 해 두면 모두 비밀번호만으로 넣을 수 있어요.</span>
-      <button id="viewOnlyBtn">편집 설정</button>
+      <span>아직 체크를 저장할 수 없어요. [체크 켜기]를 한 번만 해 두면, 다음부터는 누구나 비밀번호만 치고 바로 체크할 수 있어요.</span>
+      <button id="viewOnlyBtn" class="pri">체크 켜기</button>
     </div>
     <div class="workbar"><div id="flts" class="chips"></div><input id="wq" type="search" placeholder="이름·전화 찾기"></div>
     <ul id="work" class="work"></ul>
@@ -67,12 +67,12 @@
         <tbody></tbody>
       </table>
     </div>
-    <p class="muted foot">데이터는 비밀번호로 암호화되어 저장돼요. 저장하면 GitHub에 기록이 남고 1분쯤 뒤 다른 사람 화면에도 반영돼요. · <span id="exported"></span></p>
+    <p class="muted foot">데이터는 비밀번호로 암호화되어 저장돼요. 저장하면 GitHub에 기록이 남고 1분쯤 뒤 다른 사람 화면에도 반영돼요. · <span id="exported"></span> <button id="btnEdit2" class="edit-only link">저장 토큰 바꾸기</button></p>
   </main>
 </div>
 
 <aside id="drawer" class="drawer" hidden></aside>
 <div id="toast" class="toast" hidden></div>
-<script src="app.js?v=9"></script>
+<script src="app.js?v=10"></script>
 </body>
 </html>
