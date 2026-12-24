@@ -232,7 +232,7 @@ function render(){
 // 기록: {id, date, at, by, k:'상담 완료'|'부재중'|'다음에 연락', r:결과(선택), note, next, ps/pn/pm: 누르기 전 상태(취소용)}
 var TAB = 'today', LOADED = Date.now(), flt = 'due', wq = '', kept = {}, more = {}, saveT = null;
 var KINDS = ['상담 완료','부재중','다음에 연락'];
-var RES = {'무료특강 안내':'무료특강 후 재연락','2기 희망':'2기 희망','구매':'전환','거절':'거절','수신거부':'수신거부'};
+var RES = {'무료특강 안내':'무료특강 후 재연락','무료특강 후 고민':'무료특강 후 재연락','2기 희망':'2기 희망','구매':'전환','거절':'거절','수신거부':'수신거부','기타':'상담 완료'};
 var FLT = [['due','오늘 할 사람'],['','전체'],['new','상담 전'],['again','다시 연락'],['done','상담 완료'],['today','오늘 상담한 사람']];
 function md(d){ return d.slice(5).replace('-','/'); }
 function digits(s){ return String(s||'').replace(/\D/g,''); }
