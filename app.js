@@ -250,11 +250,14 @@ function renderDay(){
       + (note ? '<p>'+esc(note)+'</p>' : '')
       + '<div class="r3">'+[c.at, c.by && '상담 '+c.by, l.next && !DONE[l.status] && '다음 연락 '+md(l.next)].filter(Boolean).map(esc).join(' · ')+'</div></li>';
   }).join('') || '<li class="empty">'+(isT ? '아직 오늘 기록이 없어요. 상담한 사람을 넣으면 여기에 쌓여요.' : '이날은 기록이 없어요.')+'</li>';
-  // 상담할 사람 = 명단으로 받은 사람(queue: 받은 날짜) 중 그날 이후 기록이 아직 없는 사람
-  var qu = DATA.leads.filter(function(l){ return l.queue && !(l.contacts||[]).some(function(c){ return c.date>=l.queue; }); });
-  $('#queueBox').hidden = !qu.length; $('#queueN').textContent = qu.length;
+  // 상담할 사람 = 배정일(queue)이 오늘이거나 지났는데 아직 기록이 없는 사람. 못 한 사람은 그대로 남아 다음 날 배정분에 더해짐
+  var wait = DATA.leads.filter(function(l){ var from = l.queueFrom||l.queue; return l.queue && !DONE[l.status] && !(l.contacts||[]).some(function(c){ return c.date>=from; }); });
+  wait.sort(function(a,b){ return a.queue<b.queue?-1:a.queue>b.queue?1:(a.qo||0)-(b.qo||0); });
+  var qu = wait.filter(function(l){ return l.queue<=t; }), late = qu.filter(function(l){ return l.queue<t; }).length, soon = wait.filter(function(l){ return l.queue>t; });
+  $('#queueBox').hidden = !wait.length; $('#queueN').textContent = qu.length;
+  $('#queueTip').textContent = [qu.length ? '오늘 배정 '+(qu.length-late)+'명' : '오늘 할 사람은 없어요', late && '밀린 사람 '+late+'명', soon.length && '다음 배정 '+md(soon[0].queue)+' '+soon.filter(function(l){ return l.queue===soon[0].queue; }).length+'명 (남은 '+soon.length+'명)'].filter(Boolean).join(' · ');
   $('#queueList').innerHTML = qu.map(function(l){
-    return '<li data-id="'+esc(l.id)+'" tabindex="0"'+(form.id===l.id?' class="sel"':'')+'><div class="r1"><strong>'+esc(l.name||'이름 없음')+'</strong><a class="tel" href="tel:'+esc(digits(l.phone))+'">'+esc(l.phone)+'</a></div>'+(l.memo?'<p>'+esc(l.memo)+'</p>':'')+'</li>'; }).join('');
+    return '<li data-id="'+esc(l.id)+'" tabindex="0"'+(form.id===l.id?' class="sel"':'')+'><div class="r1">'+(l.queue<t?'<span class="when overdue">'+esc(md(l.queue))+' 밀림</span>':'')+'<strong>'+esc(l.name||'이름 없음')+'</strong><a class="tel" href="tel:'+esc(digits(l.phone))+'">'+esc(l.phone)+'</a></div>'+(l.memo?'<p>'+esc(l.memo)+'</p>':'')+'</li>'; }).join('');
   var nx = DATA.leads.filter(function(l){ return l.next && !DONE[l.status]; }).sort(function(a,b){ return a.next<b.next?-1:a.next>b.next?1:0; });
   $('#nextBox').hidden = !nx.length;
   $('#nextN').textContent = nx.length;

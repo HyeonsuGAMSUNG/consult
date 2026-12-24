@@ -7,7 +7,7 @@
 <title>HS 상담 보드</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gothic+A1:wght@700;900&family=Noto+Sans+KR:wght@400;600;700;800&display=swap">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 <div id="lock" class="lock">
@@ -52,7 +52,7 @@
     <div class="daygrid">
       <section class="card" id="queueBox" hidden>
         <h3>상담할 사람 <b class="n"><span id="queueN">0</span>명</b></h3>
-        <p class="muted tip">이름을 누르면 입력칸에 채워져요</p>
+        <p class="muted tip"><span id="queueTip"></span><br>이름을 누르면 입력칸에 채워져요</p>
         <ul id="queueList" class="recs"></ul>
       </section>
       <section class="card" id="formCard">
@@ -112,6 +112,6 @@
 
 <aside id="drawer" class="drawer" hidden></aside>
 <div id="toast" class="toast" hidden></div>
-<script src="app.js?v=3"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>
