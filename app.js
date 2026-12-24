@@ -248,6 +248,12 @@ function setC(id, cid, f, v){
   autosave();
 }
 function opts(list, cur){ return (cur && list.indexOf(cur)<0 ? list.concat([cur]) : list).map(function(x){ return '<option'+(x===cur?' selected':'')+'>'+esc(x)+'</option>'; }).join(''); }
+// 강의 이름과 날짜·금액 나누기: '강의 (11/17, 27,000원)' / '[11월 18일] 특강'
+function split(x){
+  var m = x.match(/^(.*) \((\d+\/\d+)(?:, (.+))?\)$/); if(m) return [m[1], m[2]+(m[3]?' · '+m[3]:'')];
+  m = x.match(/^\[(\d+)[월月]\s*(\d+)[일日][^\]]*\]\s*(.+)$/); if(m) return [m[3], ('0'+m[1]).slice(-2)+'/'+('0'+m[2]).slice(-2)];
+  return [x, ''];
+}
 // 메모 형식: 자유 메모 / [1순위 · 추천: AI 아티스트 · 문자 동의] / 유료: 강의 (날짜, 금액) / 무료: 특강
 function infoHtml(l){
   var paid = [], free = [], txt = [], rec = '', no = false;
@@ -257,7 +263,7 @@ function infoHtml(l){
     else if(/^유료: /.test(x)) paid.push(x.slice(4)); else if(/^무료: /.test(x)) free.push(x.slice(4)); else if(x.trim()) txt.push(x);
   });
   (l.purchases||[]).forEach(function(p){ if(!paid.some(function(x){ return x.indexOf(p.item)>=0; })) paid.push(p.item+' ('+md(p.date)+', '+Number(p.amount||0).toLocaleString()+'원)'); });
-  var chips = function(a, k){ return '<div class="crs '+k+'">'+a.map(function(x){ return '<span>'+esc(x)+'</span>'; }).join('')+'</div>'; };
+  var chips = function(a, k){ return '<div class="crs '+k+'">'+a.map(function(x){ var p = split(x); return '<div><span>'+esc(p[0])+'</span>'+(p[1]?'<em>'+esc(p[1])+'</em>':'')+'</div>'; }).join('')+'</div>'; };
   return (txt.length ? '<p>'+esc(txt.join('\n'))+'</p>' : '')
     + (paid.length ? '<h4>구매한 강의 '+paid.length+'개</h4>'+chips(paid, 'paid') : rec || free.length ? '<h4 class="none0">구매한 강의 없음</h4>' : '')
     + (free.length ? '<h4>들은 무료특강 '+free.length+'개</h4>'+chips(free, 'free') : '')
