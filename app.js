@@ -99,8 +99,13 @@ function findLead(d, id){ for(var i=0;i<d.leads.length;i++) if(d.leads[i].id===i
 function applyOp(d, op){
   var l = op.id ? findLead(d, op.id) : null;
   if(op.t==='set' && l){ l[op.f] = op.v; l.updated = op.at; }
-  else if(op.t==='addC' && l){ l.contacts.push(op.c); l.updated = op.at; }
-  else if(op.t==='delC' && l){ l.contacts = l.contacts.filter(function(c){ return !(c.date===op.c.date && c.result===op.c.result && (c.by||'')===(op.c.by||'')); }); l.updated = op.at; }
+  else if(op.t==='addC' && l){
+    l.contacts = l.contacts||[];
+    if(op.c.id && l.contacts.some(function(c){ return c.id===op.c.id; })) return;   // 재시도해도 두 번 안 들어가게
+    var at = l.contacts.length; while(at>0 && op.c.date && l.contacts[at-1].date > op.c.date) at--;   // 지난 날짜 기록은 날짜 순서 자리에
+    l.contacts.splice(at, 0, op.c); l.updated = op.at;
+  }
+  else if(op.t==='delC' && l){ l.contacts = l.contacts.filter(function(c){ return op.c.id ? c.id!==op.c.id : !(c.date===op.c.date && c.result===op.c.result && (c.by||'')===(op.c.by||'')); }); l.updated = op.at; }
   else if(op.t==='add'){ if(!findLead(d, op.lead.id)) d.leads.push(op.lead); }
   else if(op.t==='del'){ d.leads = d.leads.filter(function(x){ return x.id!==op.id; }); }
   else if(op.t==='camp'){ d.campaigns = d.campaigns||[]; if(!d.campaigns.some(function(c){ return c.id===op.camp.id; })) d.campaigns.push(op.camp); }
@@ -111,8 +116,12 @@ function push(op){
   OPS.push(op); applyOp(DATA, op);
   saveUI('저장 ('+OPS.length+')', false);
 }
+var SAVING = false, AGAIN = false;
+function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,6); }
 function save(){
   if(!OPS.length || !TOKEN) return;
+  if(SAVING){ AGAIN = true; return; }
+  SAVING = true;
   saveUI('저장 중…', true);
   var n = OPS.length, ops = OPS.slice();
   var attempt = function(left){
@@ -132,8 +141,10 @@ function save(){
     }).catch(function(e){ if(e.conflict && left>0) return attempt(left-1); throw e; });
   };
   attempt(3).then(function(){
+    SAVING = false; LOADED = Date.now();
     saveUI(OPS.length ? '저장 ('+OPS.length+')' : '저장', !OPS.length); toast('저장했어요 ('+n+'건). 다른 사람이 고친 내용도 같이 합쳐졌어요.'); render(); if(openId) openLead(openId);
-  }).catch(function(e){ saveUI('저장 ('+OPS.length+')', false); toast(e.message||'저장 실패'); });
+    if(AGAIN){ AGAIN = false; save(); }
+  }).catch(function(e){ SAVING = false; AGAIN = false; saveUI('저장 ('+OPS.length+')', false); toast('저장이 안 됐어요. 위쪽 [저장]을 다시 눌러 주세요. '+(e.message||'')); });
 }
 window.addEventListener('beforeunload', function(e){ if(OPS.length){ e.preventDefault(); e.returnValue = ''; } });
 
@@ -169,6 +180,11 @@ function bucketOf(l){
 // ---------- 그리기 ----------
 function badge(st){ var h = ST_HUE[st]; return '<span class="badge'+(h==null?' off':'')+'"'+(h==null?'':' style="--h:'+h+'"')+'>'+esc(st)+'</span>'; }
 function render(){
+  document.body.classList.toggle('editing', !!TOKEN);
+  document.body.classList.toggle('tab-today', TAB==='today');
+  document.querySelectorAll('#tabs button').forEach(function(b){ b.classList.toggle('on', b.getAttribute('data-t')===TAB); });
+  $('#vToday').hidden = TAB!=='today'; $('#vAll').hidden = TAB!=='all';
+  renderDay();
   var camps = DATA.campaigns||[];
   $('#camps').innerHTML = '<button data-c="" class="'+(view.camp?'':'on')+'">전체<small>'+DATA.leads.length+'</small></button>'
     + camps.map(function(c){ var n = DATA.leads.filter(function(l){ return l.campaign===c.id; }).length;
@@ -200,6 +216,108 @@ function render(){
   chip.textContent = TOKEN ? '편집 가능' : '보기 전용'; chip.className = 'chip'+(TOKEN?' on':'');
   document.body.classList.toggle('editing', !!TOKEN);
 }
+
+// ---------- 신규 상담 진행현황 (실무자 입력) ----------
+var TAB = 'today', DAY = today(), LOADED = Date.now(), form = {id:null, k:''};
+// 결과 버튼 = 그 사람의 상태로 바로 연결
+var OUT = [['재연락','다시 연락하기로','재연락'],['무료특강 안내','무료특강 안내','무료특강 후 재연락'],['2기 희망','2기 희망','2기 희망'],['구매','구매','전환'],['부재중','부재중','부재중'],['거절','거절','거절'],['수신거부','수신거부','수신거부']];
+var DOW = ['일','월','화','수','목','금','토'];
+function dayName(d){ var p = d.split('-'); return Number(p[1])+'월 '+Number(p[2])+'일 ('+DOW[new Date(p[0], p[1]-1, p[2]).getDay()]+')'; }
+function md(d){ return d.slice(5).replace('-','/'); }
+function digits(s){ return String(s||'').replace(/\D/g,''); }
+function fmtPhone(s){ var d = digits(s); return /^010\d{8}$/.test(d) ? d.slice(0,3)+'-'+d.slice(3,7)+'-'+d.slice(7) : String(s||'').trim(); }
+function kindOf(c){ if(c.k) return c.k; var t = String(c.result||''); return /^부재/.test(t) ? '부재중' : /^수신거부/.test(t) ? '수신거부' : /^거절/.test(t) ? '거절' : ''; }
+function kindBadge(k){ var o = OUT.filter(function(x){ return x[0]===k; })[0]; return o ? badge(o[2]).replace(/>[^<]*</, '>'+esc(o[1])+'<') : ''; }
+function noteOf(c){ var t = String(c.result||''); return c.k && t.indexOf(c.k)===0 ? t.slice(c.k.length).replace(/^ · /,'') : t; }
+function dayRecs(day){
+  var a = [];
+  DATA.leads.forEach(function(l){ (l.contacts||[]).forEach(function(c, i){ if(c.date===day) a.push({l:l, c:c, i:i}); }); });
+  return a.sort(function(x,y){ return (x.c.at||'') < (y.c.at||'') ? 1 : (x.c.at||'') > (y.c.at||'') ? -1 : 0; });
+}
+function renderDay(){
+  var t = today(), recs = dayRecs(DAY), isT = DAY===t, seen = {}, cnt = {};
+  $('#dayTitle').innerHTML = (isT ? '<em>오늘</em> ' : '')+esc(dayName(DAY));
+  $('#dayPick').value = DAY; $('#dayPick').max = t;
+  $('#dayNext').disabled = isT; $('#dayToday').hidden = isT;
+  $('#formTitle').textContent = (isT ? '오늘' : dayName(DAY))+' 상담 기록 넣기';
+  $('#viewOnly').hidden = !!TOKEN; $('#fSet').disabled = !TOKEN;
+  recs.forEach(function(r){ if(!seen[r.l.id]){ seen[r.l.id] = 1; } var k = kindOf(r.c); if(k) cnt[k] = (cnt[k]||0)+1; });
+  $('#dayN').textContent = Object.keys(seen).length;
+  $('#dayCnt').innerHTML = OUT.filter(function(o){ return cnt[o[0]]; }).map(function(o){ return '<span>'+esc(o[1])+' <b>'+cnt[o[0]]+'</b></span>'; }).join('');
+  $('#dayList').innerHTML = recs.map(function(r){
+    var l = r.l, c = r.c, note = noteOf(c);
+    return '<li data-id="'+esc(l.id)+'" tabindex="0"><div class="r1"><strong>'+esc(l.name||'이름 없음')+'</strong>'+kindBadge(kindOf(c))+'<a class="tel" href="tel:'+esc(digits(l.phone))+'">'+esc(l.phone)+'</a></div>'
+      + (note ? '<p>'+esc(note)+'</p>' : '')
+      + '<div class="r3">'+[c.at, c.by && '상담 '+c.by, l.next && !DONE[l.status] && '다음 연락 '+md(l.next)].filter(Boolean).map(esc).join(' · ')+'</div></li>';
+  }).join('') || '<li class="empty">'+(isT ? '아직 오늘 기록이 없어요. 상담한 사람을 넣으면 여기에 쌓여요.' : '이날은 기록이 없어요.')+'</li>';
+  // 상담할 사람 = 명단으로 받은 사람(queue: 받은 날짜) 중 그날 이후 기록이 아직 없는 사람
+  var qu = DATA.leads.filter(function(l){ return l.queue && !(l.contacts||[]).some(function(c){ return c.date>=l.queue; }); });
+  $('#queueBox').hidden = !qu.length; $('#queueN').textContent = qu.length;
+  $('#queueList').innerHTML = qu.map(function(l){
+    return '<li data-id="'+esc(l.id)+'" tabindex="0"'+(form.id===l.id?' class="sel"':'')+'><div class="r1"><strong>'+esc(l.name||'이름 없음')+'</strong><a class="tel" href="tel:'+esc(digits(l.phone))+'">'+esc(l.phone)+'</a></div>'+(l.memo?'<p>'+esc(l.memo)+'</p>':'')+'</li>'; }).join('');
+  var nx = DATA.leads.filter(function(l){ return l.next && !DONE[l.status]; }).sort(function(a,b){ return a.next<b.next?-1:a.next>b.next?1:0; });
+  $('#nextBox').hidden = !nx.length;
+  $('#nextN').textContent = nx.length;
+  $('#nextList').innerHTML = nx.map(function(l){ var lc = lastC(l);
+    return '<li data-id="'+esc(l.id)+'" tabindex="0"><div class="r1"><span class="when'+(l.next<=t?' overdue':'')+'">'+(l.next===t?'오늘':esc(md(l.next)))+(l.next<t?' 지남':'')+'</span><strong>'+esc(l.name||'이름 없음')+'</strong><a class="tel" href="tel:'+esc(digits(l.phone))+'">'+esc(l.phone)+'</a></div>'+(lc?'<p>'+esc(noteOf(lc)||lc.result)+'</p>':'')+'</li>'; }).join('');
+}
+function matches(){
+  var n = $('#iName').value.trim().toLowerCase(), p = digits($('#iPhone').value);
+  if(!n && p.length<4) return [];
+  return DATA.leads.filter(function(l){ return (n && String(l.name).toLowerCase().indexOf(n)>=0) || (p.length>=4 && digits(l.phone).indexOf(p)>=0); }).slice(0,6);
+}
+function drawForm(){
+  var l = form.id && findLead(DATA, form.id);
+  $('#iPicked').hidden = !l; $('#iWho').hidden = !!l; $('#iCampBox').hidden = !!l;
+  if(l){ var lc = lastC(l);
+    $('#iPicked').innerHTML = '<div><strong>'+esc(l.name||'이름 없음')+'</strong> <span class="tel">'+esc(l.phone)+'</span> '+badge(l.status)+'<p>'+esc(campName(l.campaign))+(l.miss?' · 부재 '+l.miss+'회':'')+(lc?' · 지난 기록 '+esc(lc.date?md(lc.date)+' ':'')+esc(lc.result):'')+'</p></div><button type="button" id="iClear">다른 사람</button>';
+    $('#iClear').onclick = function(){ form.id = null; $('#iName').value = $('#iPhone').value = ''; drawForm(); renderDay(); $('#iName').focus(); };
+  }
+  var m = l ? [] : matches();
+  $('#iHit').hidden = !m.length;
+  $('#iHit').innerHTML = m.length ? '<span>이미 명단에 있어요. 맞으면 눌러 주세요</span>'+m.map(function(x){ return '<button type="button" data-id="'+esc(x.id)+'"><b>'+esc(x.name||'이름 없음')+'</b> '+esc(x.phone)+' <small>'+esc(x.status)+'</small></button>'; }).join('') : '';
+  $('#iOut').innerHTML = OUT.map(function(o){ return '<button type="button" data-k="'+esc(o[0])+'" aria-pressed="'+(form.k===o[0])+'" class="'+(form.k===o[0]?'on':'')+'">'+esc(o[1])+'</button>'; }).join('');
+  var sel = $('#iCamp'), cur = sel.value;
+  sel.innerHTML = '<option value="new">신규 상담</option>'+(DATA.campaigns||[]).filter(function(c){ return c.id!=='new'; }).map(function(c){ return '<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>'; }).join('');
+  if(cur) sel.value = cur;
+}
+function resetForm(){ form = {id:null, k:''}; ['#iName','#iPhone','#iNote','#iNext'].forEach(function(s){ $(s).value = ''; }); drawForm(); }
+function submitDay(){
+  if(!TOKEN) return toast('아직 보기 전용이에요');
+  var name = $('#iName').value.trim(), phone = fmtPhone($('#iPhone').value), note = $('#iNote').value.trim(), next = $('#iNext').value, who = $('#iBy').value.trim();
+  var l = form.id && findLead(DATA, form.id);
+  if(!l && !name && !phone) return toast('이름이나 전화번호를 적어 주세요');
+  if(!form.k) return toast('상담 결과를 하나 눌러 주세요');
+  if(!who){ $('#iBy').focus(); return toast('상담자 이름을 적어 주세요 (한 번만 적으면 기억해요)'); }
+  if(!l && digits(phone).length>=9) l = DATA.leads.filter(function(x){ return digits(x.phone)===digits(phone); })[0];
+  if(!l && !phone && DATA.leads.some(function(x){ return x.name===name; })) return toast('같은 이름이 명단에 있어요. 위에서 고르거나 전화번호를 적어 주세요');
+  try{ localStorage.setItem(LS_BY, who); }catch(e){}
+  if(!l){
+    var camp = $('#iCamp').value||'new';
+    if(camp==='new') push({t:'camp', camp:{id:'new', name:'신규 상담', period:'', cpl:null, course:''}});
+    var id = camp+'-'+uid();
+    push({t:'add', lead:{id:id, campaign:camp, name:name, phone:phone, email:'', status:'신규', miss:0, group:'직접 추가 '+md(DAY), contacts:[], memo:'', next:'', owner:who, purchases:[], updated:today()}});
+    l = findLead(DATA, id);
+  }
+  var set = function(f, v){ if(l[f]!==v) push({t:'set', id:l.id, f:f, v:v}); };
+  var now = new Date(), k = form.k, st = OUT.filter(function(o){ return o[0]===k; })[0][2];
+  push({t:'addC', id:l.id, c:{id:uid(), date:DAY, at:DAY===today() ? ('0'+now.getHours()).slice(-2)+':'+('0'+now.getMinutes()).slice(-2) : '', k:k, result:k+(note?' · '+note:''), by:who}});
+  if(k==='부재중'){
+    var m = (l.miss||0)+1; set('miss', m);
+    if(m>=4 && !DONE[l.status]) set('status', '종료(부재 4회+)'); else if(l.status==='신규') set('status', '부재중');
+  } else set('status', st);
+  set('next', next);
+  if(!l.owner) set('owner', who);
+  resetForm(); render(); save();
+}
+function refresh(){   // 다른 사람이 넣은 기록 가져오기
+  if(!DATA || OPS.length || SAVING || Date.now()-LOADED < 30000) return;
+  LOADED = Date.now();
+  loadData().then(function(txt){ if(OPS.length || SAVING) return; DATA = JSON.parse(txt); render(); drawForm(); }).catch(function(){});
+}
+document.addEventListener('visibilitychange', function(){ if(!document.hidden) refresh(); });
+setInterval(function(){ if(!document.hidden) refresh(); }, 60000);
+function moveDay(n){ var p = DAY.split('-'), d = new Date(Date.UTC(p[0], p[1]-1, Number(p[2])+n)).toISOString().slice(0,10); if(d<=today()){ DAY = d; renderDay(); } }
 
 // ---------- 상세 ----------
 var openId = null;
@@ -242,13 +360,13 @@ function openLead(id){
   d.querySelectorAll('[data-q]').forEach(function(b){ b.onclick = function(){ var r = $('#cRes'); r.value = b.getAttribute('data-q') + (r.value ? ', '+r.value : ''); r.focus(); }; });
   d.querySelectorAll('[data-del]').forEach(function(b){ b.onclick = function(){
     var c = l.contacts[Number(b.getAttribute('data-del'))];
-    if(c && confirm('이 기록을 지울까요?\n'+c.date+' '+c.result)){ push({t:'delC', id:l.id, c:{date:c.date, result:c.result, by:c.by||''}}); render(); openLead(l.id); }
+    if(c && confirm('이 기록을 지울까요?\n'+c.date+' '+c.result)){ push({t:'delC', id:l.id, c:{id:c.id, date:c.date, result:c.result, by:c.by||''}}); render(); openLead(l.id); }
   }; });
   var add = $('#cAdd');
   if(add) add.onclick = function(){
     var res = $('#cRes').value.trim(); if(!res) return toast('통화 내용을 적어 주세요');
     var who = $('#cBy').value.trim(); try{ localStorage.setItem(LS_BY, who); }catch(e){}
-    push({t:'addC', id:l.id, c:{date:$('#cDate').value||today(), result:res, by:who}});
+    push({t:'addC', id:l.id, c:{id:uid(), date:$('#cDate').value||today(), result:res, by:who}});
     if(/^부재/.test(res)){
       var m = (l.miss||0)+1; push({t:'set', id:l.id, f:'miss', v:m});
       if(m>=4 && !DONE[l.status]) { push({t:'set', id:l.id, f:'status', v:'종료(부재 4회+)'}); toast('부재 4회째라 종료로 바꿨어요 (상태에서 되돌릴 수 있어요)'); }
@@ -304,7 +422,7 @@ function report(){
   var nw = st('신규'), re = st('재연락')+st('무료특강 후 재연락'), od = st('원데이 구매·재연락');
   var items = {}; s.forEach(function(l){ (l.purchases||[]).forEach(function(p){ var k = /ARTIST/.test(p.item) ? 'AI 아티스트 1기' : p.item; items[k] = (items[k]||0)+1; }); });
   var d = new Date(), title = '잠재고객 보고 ('+(d.getMonth()+1)+'/'+d.getDate()+')'+(c && c.cpl ? ' 단가 '+c.cpl+'원' : '')+(c ? ' - '+c.name : '');
-  var conv = n(function(l){ return (l.purchases||[]).length; });
+  var conv = n(function(l){ return (l.purchases||[]).length || l.status==='전환'; });
   var txt = title+'\n\n총 모집인원 : '+s.length+'명\n\n'
     + '1. 연락한 인원 : '+(rej+hope)+'명\n거절 : '+rej+'명\n2기 희망 : '+hope+'명\n\n'
     + '1. 연락 할 인원 : '+(m1+m2+m3+nw+re+od)+'명\n부재중 1회 : '+m1+'명\n부재중 2회 : '+m2+'명\n부재중 3회 : '+m3+'명\n신규 연락 예정 : '+nw+'명\n재연락 진행중 : '+re+'명\n원데이 신청자 재연락 : '+od+'명\n\n'
@@ -351,8 +469,26 @@ function setToken(m){
 function start(){
   $('#lock').hidden = true; $('#app').hidden = false;
   var fs = $('#fStatus'); fs.innerHTML = '<option value="">상태 전체</option>'+STATUSES.map(function(s){ return '<option>'+s+'</option>'; }).join('');
-  render();
+  $('#iBy').value = by(); render(); drawForm();
 }
+$('#tabs').addEventListener('click', function(e){ var b = e.target.closest('button'); if(b){ TAB = b.getAttribute('data-t'); closeLead(); render(); window.scrollTo(0,0); } });
+$('#dayPrev').onclick = function(){ moveDay(-1); }; $('#dayNext').onclick = function(){ moveDay(1); };
+$('#dayToday').onclick = function(){ DAY = today(); renderDay(); };
+$('#dayPick').addEventListener('change', function(){ if(this.value && this.value<=today()) DAY = this.value; renderDay(); });
+$('#iName').addEventListener('input', drawForm);
+$('#iPhone').addEventListener('input', drawForm);
+$('#iPhone').addEventListener('change', function(){ this.value = fmtPhone(this.value); });
+$('#iHit').addEventListener('click', function(e){ var b = e.target.closest('button'); if(b){ form.id = b.getAttribute('data-id'); drawForm(); } });
+$('#iOut').addEventListener('click', function(e){ var b = e.target.closest('button'); if(b){ form.k = b.getAttribute('data-k'); drawForm(); } });
+$('#iSave').onclick = submitDay;
+$('#viewOnlyBtn').onclick = editSetup;
+function pick(id){ if(!TOKEN) return openLead(id); form.id = id; drawForm(); renderDay(); $('#formCard').scrollIntoView({block:'nearest'}); }
+$('#queueList').addEventListener('click', function(e){ if(e.target.closest('a')) return; var li = e.target.closest('li[data-id]'); if(li) pick(li.getAttribute('data-id')); });
+$('#queueList').addEventListener('keydown', function(e){ if(e.key==='Enter' && e.target.matches('li[data-id]')) pick(e.target.getAttribute('data-id')); });
+['#dayList','#nextList'].forEach(function(s){
+  $(s).addEventListener('click', function(e){ if(e.target.closest('a')) return; var li = e.target.closest('li[data-id]'); if(li) openLead(li.getAttribute('data-id')); });
+  $(s).addEventListener('keydown', function(e){ if(e.key==='Enter' && e.target.matches('li[data-id]')) openLead(e.target.getAttribute('data-id')); });
+});
 $('#camps').addEventListener('click', function(e){ var b = e.target.closest('button'); if(!b) return; view.camp = b.getAttribute('data-c'); render(); });
 $('#stats').addEventListener('click', function(e){
   var b = e.target.closest('.stat'); if(!b) return; var k = b.getAttribute('data-b');

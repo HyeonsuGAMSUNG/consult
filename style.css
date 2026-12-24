@@ -1,7 +1,7 @@
 /* HS 상담 보드 — HS 스케쥴 사이트(pd-schedule)의 어두운 색 토큰을 그대로 사용. 항상 어두운 화면. */
 :root{
   --bg:#13161C; --surface:#1B1F27; --raise:#232833; --border:#323948;
-  --fg:#EDEEF2; --muted:#B4BBC8; --muted-2:#8C95A6;
+  --fg:#EDEEF2; --muted:#C6CCD7; --muted-2:#A3ABBA;
   --accent:#E68A45; --accent-fg:#1B1206;
   --good:#49C9A6; --good-bg:#14312A; --bad:#F07872; --bad-bg:#3A1A1C;
   color-scheme:dark;
@@ -36,7 +36,7 @@ a{color:inherit}
 .top-btns{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .chip{font-size:.8rem;font-weight:700;padding:4px 11px;border-radius:999px;border:1px solid var(--border);color:var(--muted)}
 .chip.on{color:var(--good);border-color:var(--good)}
-.camps{max-width:1500px;margin:0 auto;padding:2px 20px 12px;display:flex;gap:8px;flex-wrap:wrap}
+.camps{margin:0 0 16px;display:flex;gap:8px;flex-wrap:wrap}
 .camps button{border-radius:999px;padding:7px 14px;color:var(--muted)}
 .camps button.on{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
 .camps small{font-size:.85rem;margin-left:7px;opacity:.8}
@@ -115,6 +115,68 @@ body:not(.editing) .drawer input,body:not(.editing) .drawer select,body:not(.edi
 .hint a{color:var(--accent)}
 .toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:var(--fg);color:var(--bg);font-weight:700;padding:12px 18px;border-radius:12px;z-index:30;max-width:90vw}
 
+/* 탭 */
+.tabs{max-width:1500px;margin:0 auto;padding:0 20px;display:flex;gap:26px}
+.tabs button{background:none;border:0;border-bottom:3px solid transparent;border-radius:0;padding:10px 2px 12px;font-size:1.12rem;color:var(--muted)}
+.tabs button.on{color:var(--fg);border-color:var(--accent)}
+body.tab-today #btnReport,body.tab-today #btnAdd{display:none}
+/* 신규 상담 진행현황 */
+.day{max-width:1240px;font-size:1.06rem}
+.daybar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:18px}
+.daybar h2{font-size:1.75rem;font-weight:900}
+.daybar h2 em{font-style:normal;color:var(--accent)}
+#dayPrev,#dayNext{font-size:1.4rem;line-height:1;padding:8px 15px}
+#dayPick{margin-left:auto}
+.notice{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;border:1px solid var(--accent);border-radius:14px;padding:14px 18px;margin-bottom:18px}
+.daygrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start;grid-template-rows:auto 1fr}
+#formCard{grid-column:1;grid-row:1/3}
+#queueBox,#doneCard{grid-column:2}
+#queueBox[hidden]+#formCard+#doneCard{grid-row:1/3}
+.tip{margin:-10px 0 12px}
+#queueList{max-height:460px;overflow:auto}
+#queueList li{padding:14px 10px}
+#queueList li.sel{background:var(--raise);box-shadow:inset 3px 0 0 var(--accent)}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:22px}
+.card h3{font-size:1.3rem;font-weight:900;margin-bottom:16px}
+.card .n{color:var(--accent);margin-left:6px}
+#nextBox{margin-top:18px}
+fieldset{border:0;margin:0;padding:0;min-width:0;display:flex;flex-direction:column;gap:18px}
+fieldset:disabled{opacity:.45}
+fieldset label,.lab{display:flex;flex-direction:column;gap:7px;font-weight:700;font-size:1rem}
+.lab{margin-bottom:-10px}
+fieldset input,fieldset select,fieldset textarea{font-size:1.08rem;font-weight:400;padding:12px 14px;width:100%}
+fieldset textarea{min-height:104px;resize:vertical}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+.out{display:flex;flex-wrap:wrap;gap:9px}
+.out button{font-size:1.02rem;padding:12px 16px}
+.out button.on{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+.big{font-size:1.15rem;padding:15px}
+.hit{display:flex;flex-direction:column;gap:7px;margin-top:-6px}
+.hit span{font-size:.95rem;color:var(--muted)}
+.hit button{text-align:left;font-weight:400;font-size:1rem;white-space:normal}
+.hit small{color:var(--muted);font-size:.9rem;margin-left:6px}
+.picked{display:flex;gap:12px;justify-content:space-between;align-items:flex-start;border:1px solid var(--accent);border-radius:12px;padding:14px 16px}
+.picked strong{font-size:1.18rem}
+.picked p{margin:6px 0 0;color:var(--muted);font-size:.95rem;overflow-wrap:anywhere}
+.cnt{display:flex;flex-wrap:wrap;gap:6px 18px;margin-bottom:6px;color:var(--muted)}
+.cnt b{color:var(--fg)}
+.recs{list-style:none;margin:0;padding:0}
+.recs li{padding:16px 0;border-top:1px solid var(--border);cursor:pointer}
+.recs li.empty{cursor:default;color:var(--muted)}
+.recs li:not(.empty):hover strong{color:var(--accent)}
+.recs li:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.r1{display:flex;align-items:center;gap:11px;flex-wrap:wrap}
+.r1 strong{font-size:1.18rem;font-weight:800;overflow-wrap:anywhere}
+.r1 .tel{margin-left:auto;font-size:1.06rem}
+.recs p{margin:7px 0 0;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
+.r3{margin-top:5px;color:var(--muted);font-size:.95rem}
+.r3:empty{display:none}
+.when{font-weight:800;min-width:52px}
+@media (max-width:900px){
+  .daygrid{grid-template-columns:minmax(0,1fr);grid-template-rows:none}
+  .daygrid #formCard,.daygrid #queueBox,.daygrid #doneCard{grid-column:1;grid-row:auto}
+  #queueList{max-height:320px}
+}
 @media (max-width:1100px){
   .stat{padding:12px 13px} .stat b{font-size:1.7rem} .stat span{font-size:.85rem}
   th,td{padding:12px 9px}
@@ -123,7 +185,7 @@ body:not(.editing) .drawer input,body:not(.editing) .drawer select,body:not(.edi
 }
 @media (max-width:760px){
   .top{position:static}
-  .top-inner,.camps,.wrap{padding-left:14px;padding-right:14px}
+  .top-inner,.tabs,.wrap{padding-left:14px;padding-right:14px}
   .top-inner{padding-top:12px}
   .camps{flex-wrap:nowrap;overflow-x:auto}
   .camps button{flex:none}
@@ -142,4 +204,6 @@ body:not(.editing) .drawer input,body:not(.editing) .drawer select,body:not(.edi
   .tel{font-size:1.12rem;color:var(--accent)}
   .grid2{grid-template-columns:1fr}
   #btnSave:not(:disabled){position:fixed;right:16px;bottom:20px;z-index:9;padding:14px 22px;font-size:1.05rem;box-shadow:0 6px 24px rgba(0,0,0,.5)}
+  .daybar h2{font-size:1.35rem} #dayPick{margin-left:0}
+  .card{padding:17px 15px} .tabs{gap:20px} .tabs button{font-size:1.02rem}
 }
