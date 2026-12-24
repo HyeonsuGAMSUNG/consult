@@ -105,7 +105,7 @@ function applyOp(d, op){
     var at = l.contacts.length; while(at>0 && op.c.date && l.contacts[at-1].date > op.c.date) at--;   // 지난 날짜 기록은 날짜 순서 자리에
     l.contacts.splice(at, 0, op.c); l.updated = op.at;
   }
-  else if(op.t==='setC' && l){ (l.contacts||[]).forEach(function(c){ if(c.id===op.cid){ c[op.f] = op.v; if(c.k) c.result = (c.r||c.k)+(c.note?' · '+c.note:''); } }); l.updated = op.at; }
+  else if(op.t==='setC' && l){ (l.contacts||[]).forEach(function(c){ if(c.id===op.cid){ c[op.f] = op.v; if(c.k) c.result = (c.r||c.k)+(c.sms?' (문자 남김)':'')+(c.note?' · '+c.note:''); } }); l.updated = op.at; }
   else if(op.t==='who'){ d.counselors = op.v; }
   else if(op.t==='delC' && l){ l.contacts = l.contacts.filter(function(c){ return op.c.id ? c.id!==op.c.id : !(c.date===op.c.date && c.result===op.c.result && (c.by||'')===(op.c.by||'')); }); l.updated = op.at; }
   else if(op.t==='add'){ if(!findLead(d, op.lead.id)) d.leads.push(op.lead); }
@@ -231,10 +231,14 @@ function md(d){ return d.slice(5).replace('-','/'); }
 function digits(s){ return String(s||'').replace(/\D/g,''); }
 function kindOf(c){ if(c.k) return c.k; var t = String(c.result||''); return /^부재/.test(t) ? '부재중' : /^재연락/.test(t) ? '다음에 연락' : '상담 완료'; }
 function rounds(l){ return (l.contacts||[]).filter(function(c){ return l.queue && c.date>=(l.queueFrom||l.queue); }); }
-function dueNow(l){ var s = stateOf(l), t = today(); return s==='new' ? l.queue<=t && !DONE[l.status] : s==='again' && !!l.next && l.next<=t; }
+// 다음 연락일: 일정을 안 잡았으면(auto) 다음 근무일로 자동
+var HOLI = {'01-01':1,'03-01':1,'05-05':1,'06-06':1,'08-15':1,'10-03':1,'10-09':1,'12-25':1};
+function nextWork(d){ var p = d.split('-'), x = new Date(Date.UTC(p[0], p[1]-1, Number(p[2]))), s; do { x.setUTCDate(x.getUTCDate()+1); s = x.toISOString().slice(0,10); } while(x.getUTCDay()%6===0 || HOLI[s.slice(5)]); return s; }
+function dueDate(l){ var s = stateOf(l); return DONE[l.status] ? '' : s==='new' ? l.queue : s==='again' ? (l.next||'') : ''; }
+function dueNow(l){ var d = dueDate(l); return !!d && d<=today(); }
 function stateOf(l){ var a = rounds(l); if(!a.length) return 'new'; return kindOf(a[a.length-1])!=='상담 완료' && !DONE[l.status] ? 'again' : 'done'; }
 var NEXTDAY = '';   // 오늘 할 사람이 없으면 다음 배정일의 10명을 미리 보여줌
-function inFlt(l, f){ return !f || (f==='due' ? (NEXTDAY ? l.queue===NEXTDAY && stateOf(l)==='new' && !DONE[l.status] : dueNow(l)) : f==='today' ? rounds(l).some(function(c){ return c.date===today(); }) : stateOf(l)===f); }
+function inFlt(l, f){ return !f || (f==='due' ? (NEXTDAY ? dueDate(l)===NEXTDAY : dueNow(l)) : f==='today' ? rounds(l).some(function(c){ return c.date===today(); }) : stateOf(l)===f); }
 function autosave(){ clearTimeout(saveT); saveT = setTimeout(function(){ save(true); }, 1500); }
 function setL(id, f, v){ var l = findLead(DATA, id); if(l && l[f]!==v) push({t:'set', id:id, f:f, v:v}); }
 function setC(id, cid, f, v){
@@ -244,28 +248,48 @@ function setC(id, cid, f, v){
   autosave();
 }
 function opts(list, cur){ return (cur && list.indexOf(cur)<0 ? list.concat([cur]) : list).map(function(x){ return '<option'+(x===cur?' selected':'')+'>'+esc(x)+'</option>'; }).join(''); }
+// 메모 형식: 자유 메모 / [1순위 · 추천: AI 아티스트 · 문자 동의] / 유료: 강의 (날짜, 금액) / 무료: 특강
+function infoHtml(l){
+  var paid = [], free = [], txt = [], rec = '', no = false;
+  String(l.memo||'').split('\n').forEach(function(x){
+    var m = x.match(/^\[\d순위 · (?:추천: )?(.+?) · 문자 (.+)\]$/);
+    if(m){ rec = m[1]==='둘 다' ? 'AI 아티스트 + 정규(글로벌)' : m[1]; no = m[2]==='미동의'; }
+    else if(/^유료: /.test(x)) paid.push(x.slice(4)); else if(/^무료: /.test(x)) free.push(x.slice(4)); else if(x.trim()) txt.push(x);
+  });
+  (l.purchases||[]).forEach(function(p){ if(!paid.some(function(x){ return x.indexOf(p.item)>=0; })) paid.push(p.item+' ('+md(p.date)+', '+Number(p.amount||0).toLocaleString()+'원)'); });
+  var chips = function(a, k){ return '<div class="crs '+k+'">'+a.map(function(x){ return '<span>'+esc(x)+'</span>'; }).join('')+'</div>'; };
+  return (txt.length ? '<p>'+esc(txt.join('\n'))+'</p>' : '')
+    + (paid.length ? '<h4>구매한 강의 '+paid.length+'개</h4>'+chips(paid, 'paid') : rec || free.length ? '<h4 class="none0">구매한 강의 없음</h4>' : '')
+    + (free.length ? '<h4>들은 무료특강 '+free.length+'개</h4>'+chips(free, 'free') : '')
+    + (rec ? '<p class="rec">추천할 강의: <b>'+(rec==='판단 어려움' ? '통화해 보고 정하기' : esc(rec))+'</b></p>' : '')
+    + (no ? '<p class="nosms">광고 문자 수신 미동의</p>' : '');
+}
 function rowHtml(l, n){
   var a = rounds(l), st = stateOf(l), t = today(), off = TOKEN ? '' : ' disabled';
   var open = st!=='done' || more[l.id], pre = (l.contacts||[]).filter(function(c){ return a.indexOf(c)<0 && c.result; }).pop();
-  return '<div class="who"><span class="no">'+n+'</span><div><button class="nmb" data-open>'+esc(l.name||'이름 없음')+'</button><a class="tel" href="tel:'+esc(digits(l.phone))+'">'+esc(l.phone)+'</a>'+(l.score!=null?'<span class="score">'+l.score+'점</span>':'')+(l.memo?'<p title="'+esc(l.memo)+'">'+esc(l.memo)+'</p>':'')+(pre?'<p class="pre">이전 기록 '+esc(pre.date?md(pre.date)+' ':'')+esc(pre.result)+'</p>':'')+'</div></div><div class="rds">'
+  return '<div class="who"><span class="no">'+n+'</span><div><button class="nmb" data-open>'+esc(l.name||'이름 없음')+'</button><a class="tel" href="tel:'+esc(digits(l.phone))+'">'+esc(l.phone)+'</a>'+(l.score!=null?'<span class="score">'+l.score+'점</span>':'')+infoHtml(l)+(pre?'<p class="pre">이전 기록 '+esc(pre.date?md(pre.date)+' ':'')+esc(pre.result)+'</p>':'')+'</div></div><div class="rds">'
     + a.map(function(c, i){
         var k = kindOf(c), last = i===a.length-1, dis = c.id ? off : ' disabled';
         return '<div class="rd '+(k==='상담 완료'?'ok':'wait')+'"><div class="rh"><b>'+(i+1)+'차</b><span class="kd">'+(k==='상담 완료'?'✓ ':'')+esc(k)+'</span><span class="dt">'+esc(md(c.date))+'</span>'
           + '<select data-c="'+esc(c.id)+'" data-f="by" aria-label="상담자"'+dis+'>'+(c.by?'':'<option value="">상담자</option>')+opts(DATA.counselors||[], c.by)+'</select></div>'
           + '<textarea data-c="'+esc(c.id)+'" data-f="note" rows="2" placeholder="상담 내용"'+dis+'>'+esc(c.k ? c.note : c.result)+'</textarea><div class="rf">'
           + (k==='상담 완료' ? (c.id ? '<select data-c="'+esc(c.id)+'" data-f="r" aria-label="결과"'+dis+'><option value="">결과 (선택)</option>'+opts(Object.keys(RES), c.r)+'</select>' : '')
-              : '<label class="'+(last&&c.next&&c.next<=t?'overdue':'')+'">다음 연락 <input type="date" data-c="'+esc(c.id)+'" data-f="next" value="'+esc(c.next)+'"'+dis+'></label>')
+              : (k==='부재중' && c.id ? '<label class="chk"><input type="checkbox" data-c="'+esc(c.id)+'" data-f="sms"'+(c.sms?' checked':'')+dis+'>문자 남김</label>' : '')
+                + (k==='다음에 연락' && last && c.k ? '<span class="seg"><button data-auto="1" aria-pressed="'+!!c.auto+'" class="'+(c.auto?'on':'')+'"'+dis+'>미정</button><button data-auto="" aria-pressed="'+!c.auto+'" class="'+(c.auto?'':'on')+'"'+dis+'>일정 잡음</button></span>' : '')
+                + (k==='다음에 연락' && last && c.k && !c.auto
+                    ? '<span class="when2"><input type="date" aria-label="다음 연락 날짜" data-c="'+esc(c.id)+'" data-f="next" value="'+esc(c.next)+'"'+dis+'><input type="time" aria-label="다음 연락 시간" data-c="'+esc(c.id)+'" data-f="nt" value="'+esc(c.nt)+'"'+dis+'></span>'
+                    : c.next && !(last && DONE[l.status]) ? '<span class="nx">'+esc(md(c.next))+(c.nt?' '+esc(c.nt):'')+(last?'에 다시 나와요':' 예정')+'</span>' : ''))
           + (last && c.k ? '<button class="undo" data-undo="'+esc(c.id)+'"'+off+'>취소</button>' : '')+'</div></div>';
       }).join('')
-    + (open ? '<div class="rd slot"><div class="rh"><b>'+(a.length+1)+'차</b>'+(st==='new' ? (l.queue<t ? '<span class="overdue">'+esc(md(l.queue))+' 밀림</span>' : '<span class="dt">'+(l.queue===t?'오늘 배정':esc(md(l.queue))+' 배정')+'</span>') : '')+'</div>'+KINDS.map(function(k){ return '<button data-k="'+k+'"'+off+'>'+k+'</button>'; }).join('')+'</div>'
+    + (open ? '<div class="rd slot"><div class="rh"><b>'+(a.length+1)+'차</b>'+(st==='new' ? (l.queue<t ? '<span class="overdue">'+esc(md(l.queue))+' 밀림</span>' : '<span class="dt">'+(l.queue===t?'오늘 배정':esc(md(l.queue))+' 배정')+'</span>') : st==='again' && l.next && l.next<=t ? '<span class="overdue">'+(l.next<t ? esc(md(l.next))+' 밀림' : '오늘 '+esc(l.nextAt||'')+' 다시 연락')+'</span>' : '')+'</div>'+KINDS.map(function(k){ return '<button data-k="'+k+'"'+off+'>'+k+'</button>'; }).join('')+'</div>'
             : '<button class="again" data-more'+off+'>+ '+(a.length+1)+'차</button>')
     + '</div>';
 }
-function typing(li){ var a = document.activeElement; return !!a && li.contains(a) && (a.tagName==='TEXTAREA' || a.type==='date'); }
+function typing(li){ var a = document.activeElement; return !!a && li.contains(a) && (a.tagName==='TEXTAREA' || a.type==='date' || a.type==='time'); }
 function renderList(force){
   var all = DATA.leads.filter(function(l){ return l.queue; }).sort(function(a,b){ return a.queue<b.queue?-1:a.queue>b.queue?1:(a.qo||0)-(b.qo||0); }), t = today(), me = by(), names = DATA.counselors||[];
   NEXTDAY = '';
-  if(!all.some(dueNow)) NEXTDAY = (all.filter(function(l){ return l.queue>t && stateOf(l)==='new' && !DONE[l.status]; })[0]||{}).queue||'';
+  if(!all.some(dueNow)) NEXTDAY = all.map(dueDate).filter(Boolean).sort()[0]||'';
   $('#viewOnly').hidden = !!TOKEN;
   $('#whoList').innerHTML = names.map(function(n){ return '<button data-n="'+esc(n)+'" aria-pressed="'+(n===me)+'" class="'+(n===me?'on':'')+'">'+(n===me?'✓ ':'')+esc(n)+'</button>'; }).join('')+'<button class="edit-only" data-edit>'+(names.length?'이름 관리':'+ 상담자 이름 넣기')+'</button>';
   $('#flts').innerHTML = FLT.map(function(f){ return '<button data-v="'+f[0]+'" class="'+(flt===f[0]?'on':'')+'">'+(f[0]==='due' && NEXTDAY ? '먼저 할 사람 ('+md(NEXTDAY)+')' : f[1])+' <b>'+all.filter(function(l){ return inFlt(l, f[0]); }).length+'</b></button>'; }).join('');
@@ -273,6 +297,7 @@ function renderList(force){
   all.forEach(function(l, i){ num[l.id] = i+1; });
   // 방금 체크한 사람은 필터를 다시 누를 때까지 그 자리에 둠(내용을 이어서 적을 수 있게)
   var rows = all.filter(function(l){ return (inFlt(l, flt) || kept[l.id]) && (!q || String(l.name).toLowerCase().indexOf(q)>=0 || (qd.length>=3 && digits(l.phone).indexOf(qd)>=0)); });
+  if(flt==='due') rows = rows.map(function(l, i){ return [stateOf(l)==='again' && l.nextAt && l.next<=t && !kept[l.id] ? l.nextAt : '99', i, l]; }).sort(function(a,b){ return a[0]<b[0]?-1:a[0]>b[0]?1:a[1]-b[1]; }).map(function(x){ return x[2]; });
   var ul = $('#work'), old = {}, ids = rows.map(function(l){ return l.id; }).join('|');
   Array.prototype.forEach.call(ul.children, function(li){ old[li.getAttribute('data-id')] = li; });
   $('#workEmpty').hidden = !!rows.length;
@@ -288,12 +313,13 @@ function renderList(force){
 function check(id, k){
   var l = findLead(DATA, id), who = by(); if(!l || !TOKEN) return;
   if(!who || (DATA.counselors||[]).indexOf(who)<0){ var w = $('#whoBar'); w.classList.add('need'); w.scrollIntoView({block:'nearest'}); return toast('먼저 위에서 상담자 이름을 눌러 주세요'); }
-  var now = new Date(), c = {id:uid(), date:today(), at:('0'+now.getHours()).slice(-2)+':'+('0'+now.getMinutes()).slice(-2), by:who, k:k, result:k, note:'', next:'', ps:l.status, pn:l.next||'', pm:l.miss||0};
+  var now = new Date(), c = {id:uid(), date:today(), at:('0'+now.getHours()).slice(-2)+':'+('0'+now.getMinutes()).slice(-2), by:who, k:k, result:k, note:'', next:'', ps:l.status, pn:l.next||'', pa:l.nextAt||'', pm:l.miss||0};
   kept[id] = 1; delete more[id];
   push({t:'addC', id:id, c:c});
   if(k==='부재중'){ var m = c.pm+1; setL(id, 'miss', m); setL(id, 'status', m>=4 ? '종료(부재 4회+)' : '부재중'); if(m>=4) toast('부재 4회째라 종료로 표시했어요. 더 연락하려면 옆의 + 버튼을 누르세요'); }
   else setL(id, 'status', k==='다음에 연락' ? '재연락' : '상담 완료');
-  setL(id, 'next', ''); if(!l.owner) setL(id, 'owner', who);
+  if(k!=='상담 완료' && !DONE[l.status]){ c.auto = true; c.next = nextWork(today()); }
+  setL(id, 'next', c.next); if(l.nextAt) setL(id, 'nextAt', ''); if(!l.owner) setL(id, 'owner', who);
   autosave(); renderList(id);
   var ta = $('#work textarea[data-c="'+c.id+'"]'); if(ta) ta.focus({preventScroll:true});
 }
@@ -302,7 +328,7 @@ function undo(id, cid){
   if(c.note && !confirm('적은 상담 내용도 같이 지워져요. 취소할까요?\n'+c.note)) return;
   kept[id] = 1;
   push({t:'delC', id:id, c:{id:c.id}});
-  setL(id, 'status', c.ps||'신규'); setL(id, 'miss', c.pm||0); setL(id, 'next', c.pn||'');
+  setL(id, 'status', c.ps||'신규'); setL(id, 'miss', c.pm||0); setL(id, 'next', c.pn||''); if((l.nextAt||'')!==(c.pa||'')) setL(id, 'nextAt', c.pa||'');
   autosave(); renderList(id);
 }
 function editNames(){
@@ -481,6 +507,13 @@ $('#wq').addEventListener('input', function(){ wq = this.value; renderList(); })
 $('#work').addEventListener('click', function(e){
   var b = e.target.closest('button'), li = e.target.closest('li'); if(!b || !li) return; var id = li.getAttribute('data-id');
   if(b.hasAttribute('data-k')) check(id, b.getAttribute('data-k'));
+  else if(b.hasAttribute('data-auto')){
+    var a = rounds(findLead(DATA, id)), c = a[a.length-1], auto = !!b.getAttribute('data-auto'); if(!!c.auto===auto) return;
+    setC(id, c.id, 'auto', auto);
+    if(auto){ var d = nextWork(c.date<today() ? today() : c.date); setC(id, c.id, 'next', d); setC(id, c.id, 'nt', ''); setL(id, 'next', d); setL(id, 'nextAt', ''); }
+    autosave(); renderList(id);
+    if(!auto) li.querySelector('.when2 input').focus();
+  }
   else if(b.hasAttribute('data-undo')) undo(id, b.getAttribute('data-undo'));
   else if(b.hasAttribute('data-more')){ more[id] = 1; renderList(id); }
   else if(b.hasAttribute('data-open')) openLead(id);
@@ -488,11 +521,14 @@ $('#work').addEventListener('click', function(e){
 $('#work').addEventListener('input', function(e){ var el = e.target; if(el.getAttribute('data-f')==='note') setC(el.closest('li').getAttribute('data-id'), el.getAttribute('data-c'), 'note', el.value); });
 $('#work').addEventListener('change', function(e){
   var el = e.target, f = el.getAttribute('data-f'), id = el.closest('li').getAttribute('data-id'), cid = el.getAttribute('data-c'); if(!f || f==='note') return;
-  setC(id, cid, f, el.value);
+  var v = el.type==='checkbox' ? el.checked : el.value;
+  if(f==='next' && !v) return;
+  setC(id, cid, f, v);
   var a = rounds(findLead(DATA, id)), last = a.length && a[a.length-1].id===cid;
-  if(last && f==='next') setL(id, 'next', el.value);
+  if(last && f==='next') setL(id, 'next', v);
+  if(last && f==='nt') setL(id, 'nextAt', v);
   if(last && f==='r') setL(id, 'status', RES[el.value]||'상담 완료');
-  autosave(); if(f!=='next') renderList(id);
+  autosave(); renderList(f==='next'||f==='nt' ? '' : id);
 });
 $('#viewOnlyBtn').onclick = editSetup;
 $('#camps').addEventListener('click', function(e){ var b = e.target.closest('button'); if(!b) return; view.camp = b.getAttribute('data-c'); render(); });
