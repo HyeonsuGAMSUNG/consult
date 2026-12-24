@@ -121,63 +121,43 @@ body:not(.editing) .drawer input,body:not(.editing) .drawer select,body:not(.edi
 .tabs button.on{color:var(--fg);border-color:var(--accent)}
 body.tab-today #btnReport,body.tab-today #btnAdd{display:none}
 /* 신규 상담 진행현황 */
-.day{max-width:1240px;font-size:1.06rem}
-.daybar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:18px}
-.daybar h2{font-size:1.75rem;font-weight:900}
-.daybar h2 em{font-style:normal;color:var(--accent)}
-#dayPrev,#dayNext{font-size:1.4rem;line-height:1;padding:8px 15px}
-#dayPick{margin-left:auto}
-.notice{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;border:1px solid var(--accent);border-radius:14px;padding:14px 18px;margin-bottom:18px}
-.daygrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start;grid-template-rows:auto 1fr}
-#formCard{grid-column:1;grid-row:1/3}
-#queueBox,#doneCard{grid-column:2}
-#queueBox[hidden]+#formCard+#doneCard{grid-row:1/3}
-.tip{margin:-10px 0 12px}
-#queueList{max-height:460px;overflow:auto}
-#queueList p{white-space:pre-line}
-#queueList li{padding:14px 10px}
-#queueList li.sel{background:var(--raise);box-shadow:inset 3px 0 0 var(--accent)}
-.card{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:22px}
-.card h3{font-size:1.3rem;font-weight:900;margin-bottom:16px}
-.card .n{color:var(--accent);margin-left:6px}
-#nextBox{margin-top:18px}
-fieldset{border:0;margin:0;padding:0;min-width:0;display:flex;flex-direction:column;gap:18px}
-fieldset:disabled{opacity:.45}
-fieldset label,.lab{display:flex;flex-direction:column;gap:7px;font-weight:700;font-size:1rem}
-.lab{margin-bottom:-10px}
-fieldset input,fieldset select,fieldset textarea{font-size:1.08rem;font-weight:400;padding:12px 14px;width:100%}
-fieldset textarea{min-height:104px;resize:vertical}
-.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
-.out{display:flex;flex-wrap:wrap;gap:9px}
-.out button{font-size:1.02rem;padding:12px 16px}
-.out button.on{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
-.big{font-size:1.15rem;padding:15px}
-.hit{display:flex;flex-direction:column;gap:7px;margin-top:-6px}
-.hit span{font-size:.95rem;color:var(--muted)}
-.hit button{text-align:left;font-weight:400;font-size:1rem;white-space:normal}
-.hit small{color:var(--muted);font-size:.9rem;margin-left:6px}
-.picked{display:flex;gap:12px;justify-content:space-between;align-items:flex-start;border:1px solid var(--accent);border-radius:12px;padding:14px 16px}
-.picked strong{font-size:1.18rem}
-.picked p{margin:6px 0 0;color:var(--muted);font-size:.95rem;overflow-wrap:anywhere}
-.cnt{display:flex;flex-wrap:wrap;gap:6px 18px;margin-bottom:6px;color:var(--muted)}
-.cnt b{color:var(--fg)}
-.recs{list-style:none;margin:0;padding:0}
-.recs li{padding:16px 0;border-top:1px solid var(--border);cursor:pointer}
-.recs li.empty{cursor:default;color:var(--muted)}
-.recs li:not(.empty):hover strong{color:var(--accent)}
-.recs li:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
-.r1{display:flex;align-items:center;gap:11px;flex-wrap:wrap}
-.r1 strong{font-size:1.18rem;font-weight:800;overflow-wrap:anywhere}
-.r1 .tel{margin-left:auto;font-size:1.06rem}
-.recs p{margin:7px 0 0;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
-.r3{margin-top:5px;color:var(--muted);font-size:.95rem}
-.r3:empty{display:none}
-.when{font-weight:800;min-width:52px}
-@media (max-width:900px){
-  .daygrid{grid-template-columns:minmax(0,1fr);grid-template-rows:none}
-  .daygrid #formCard,.daygrid #queueBox,.daygrid #doneCard{grid-column:1;grid-row:auto}
-  #queueList{max-height:320px}
-}
+.notice{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;border:1px solid var(--accent);border-radius:14px;padding:14px 18px;margin-bottom:16px}
+.whobar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:16px;padding:14px 18px;background:var(--surface);border:1px solid var(--border);border-radius:14px}
+.whobar.need{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+.whobar strong{font-size:1.1rem}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chips button{font-size:1rem;padding:9px 16px}
+.chips button.on{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+.chips b{margin-left:3px;font-variant-numeric:tabular-nums}
+.workbar{display:flex;gap:12px;justify-content:space-between;flex-wrap:wrap;margin-bottom:12px}
+.workbar input{flex:0 1 260px}
+.work{list-style:none;margin:0;padding:0}
+.work li{display:grid;grid-template-columns:340px minmax(0,1fr);gap:18px;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:16px 18px;margin-bottom:10px}
+.who{display:flex;gap:12px}
+.who .no{color:var(--muted-2);font-size:.95rem;line-height:1.9;min-width:26px;font-variant-numeric:tabular-nums}
+.nmb{display:block;background:none;border:0;padding:0;font-size:1.22rem;font-weight:800;text-align:left;white-space:normal;overflow-wrap:anywhere}
+.nmb:hover{color:var(--accent)}
+.who .tel{font-size:1.06rem}
+.who p{white-space:pre-line;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;line-height:1.5;margin:6px 0 0;color:var(--muted);font-size:.95rem;overflow-wrap:anywhere}
+.who .pre{-webkit-line-clamp:2;color:var(--fg)}
+.rds{display:flex;flex-wrap:wrap;gap:12px;align-items:stretch}
+.rd{width:300px;background:var(--raise);border-radius:12px;padding:11px 13px;display:flex;flex-direction:column;gap:9px}
+.rh{display:flex;align-items:center;gap:9px;font-size:.98rem;white-space:nowrap}
+.rh .kd{font-weight:800}
+.rd.ok .kd{color:var(--good)} .rd.wait .kd{color:var(--accent)}
+.rh .dt{color:var(--muted);font-variant-numeric:tabular-nums}
+.rh select{margin-left:auto;max-width:96px}
+.rd select,.rd input,.rd textarea{background:var(--bg);font-size:1rem;padding:7px 9px;border-radius:8px}
+.rd textarea{width:100%;resize:vertical;line-height:1.5;flex:1}
+.rf{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.95rem}
+.rf label{white-space:nowrap}
+.rd .undo{background:none;border:0;padding:5px 4px;color:var(--muted);font-weight:600}
+.rd .undo:hover{color:var(--bad)}
+.rd.slot{width:auto;background:none;padding:0;flex-direction:row;align-items:center;gap:8px;flex-wrap:wrap}
+.slot button{font-size:1.04rem;padding:12px 16px}
+.slot .main{border-color:var(--good);color:var(--good)}
+.slot .main:hover{background:var(--good-bg)}
+.again{align-self:center;color:var(--muted)}
 @media (max-width:1100px){
   .stat{padding:12px 13px} .stat b{font-size:1.7rem} .stat span{font-size:.85rem}
   th,td{padding:12px 9px}
@@ -205,6 +185,8 @@ fieldset textarea{min-height:104px;resize:vertical}
   .tel{font-size:1.12rem;color:var(--accent)}
   .grid2{grid-template-columns:1fr}
   #btnSave:not(:disabled){position:fixed;right:16px;bottom:20px;z-index:9;padding:14px 22px;font-size:1.05rem;box-shadow:0 6px 24px rgba(0,0,0,.5)}
-  .daybar h2{font-size:1.35rem} #dayPick{margin-left:0}
-  .card{padding:17px 15px} .tabs{gap:20px} .tabs button{font-size:1.02rem}
+  .work li{grid-template-columns:minmax(0,1fr);gap:12px;padding:15px 14px} .rd:not(.slot){width:100%}
+  .slot{width:100%!important} .slot button{flex:1;padding:12px 8px;font-size:.98rem} .slot .rh{flex-basis:100%}
+  .workbar input{flex:1 1 100%}
+  .tabs{gap:20px} .tabs button{font-size:1.02rem}
 }

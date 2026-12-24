@@ -7,7 +7,7 @@
 <title>HS 상담 보드</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gothic+A1:wght@700;900&family=Noto+Sans+KR:wght@400;600;700;800&display=swap">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 <div id="lock" class="lock">
@@ -38,53 +38,14 @@
   </header>
 
   <main class="wrap day" id="vToday">
-    <div class="daybar">
-      <button id="dayPrev" aria-label="전날">‹</button>
-      <h2 id="dayTitle"></h2>
-      <button id="dayNext" aria-label="다음 날">›</button>
-      <input type="date" id="dayPick" aria-label="날짜 고르기">
-      <button id="dayToday">오늘로</button>
-    </div>
+    <div id="whoBar" class="whobar"><strong>상담자</strong><div id="whoList" class="chips"></div><span class="muted">내 이름을 눌러 두면, 체크할 때 이름과 날짜가 자동으로 들어가고 저장돼요</span></div>
     <div id="viewOnly" class="notice" hidden>
       <span>아직 보기 전용이라 기록을 넣을 수 없어요. 편집 설정을 한 번만 해 두면 모두 비밀번호만으로 넣을 수 있어요.</span>
       <button id="viewOnlyBtn">편집 설정</button>
     </div>
-    <div class="daygrid">
-      <section class="card" id="queueBox" hidden>
-        <h3>상담할 사람 <b class="n"><span id="queueN">0</span>명</b></h3>
-        <p class="muted tip"><span id="queueTip"></span><br>이름을 누르면 입력칸에 채워져요</p>
-        <ul id="queueList" class="recs"></ul>
-      </section>
-      <section class="card" id="formCard">
-        <h3 id="formTitle"></h3>
-        <fieldset id="fSet">
-          <div id="iPicked" class="picked" hidden></div>
-          <div id="iWho" class="two">
-            <label>이름<input id="iName" autocomplete="off"></label>
-            <label>전화번호<input id="iPhone" inputmode="tel" autocomplete="off" placeholder="010-0000-0000"></label>
-          </div>
-          <div id="iHit" class="hit" hidden></div>
-          <div class="lab" id="lOut">상담 결과</div>
-          <div id="iOut" class="out" role="group" aria-labelledby="lOut"></div>
-          <label>상담 내용<textarea id="iNote" placeholder="예: 직장인, 저녁 통화 원함. 가격 문의"></textarea></label>
-          <div class="two">
-            <label>다음 연락일 (있으면)<input type="date" id="iNext"></label>
-            <label>상담자<input id="iBy" autocomplete="off" placeholder="내 이름"></label>
-          </div>
-          <label id="iCampBox">어디서 온 사람인가요<select id="iCamp"></select></label>
-          <button type="button" id="iSave" class="pri big">기록 저장</button>
-        </fieldset>
-      </section>
-      <section class="card" id="doneCard">
-        <h3>진행한 사람 <b class="n"><span id="dayN">0</span>명</b></h3>
-        <div id="dayCnt" class="cnt"></div>
-        <ul id="dayList" class="recs"></ul>
-      </section>
-    </div>
-    <section id="nextBox" class="card" hidden>
-      <h3>다시 연락할 사람 <b class="n"><span id="nextN">0</span>명</b></h3>
-      <ul id="nextList" class="recs"></ul>
-    </section>
+    <div class="workbar"><div id="flts" class="chips"></div><input id="wq" type="search" placeholder="이름·전화 찾기"></div>
+    <ul id="work" class="work"></ul>
+    <p id="workEmpty" class="none"></p>
   </main>
 
   <main class="wrap" id="vAll" hidden>
@@ -112,6 +73,6 @@
 
 <aside id="drawer" class="drawer" hidden></aside>
 <div id="toast" class="toast" hidden></div>
-<script src="app.js?v=4"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>
