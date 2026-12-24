@@ -223,17 +223,18 @@ function render(){
 // 명단에 오른 사람 = l.queue(배정일, 하루 10명)가 있는 사람. qo = 그날 순서, queueFrom = 명단 받은 날(이후 기록이 1차, 2차, 3차… 칸).
 // 배정일이 지났는데 기록이 없으면 '밀림'으로 남아 다음 날 할 사람에 더해짐.
 // 기록: {id, date, at, by, k:'상담 완료'|'부재중'|'다음에 연락', r:결과(선택), note, next, ps/pn/pm: 누르기 전 상태(취소용)}
-var TAB = 'today', LOADED = Date.now(), flt = '', wq = '', kept = {}, more = {}, saveT = null;
+var TAB = 'today', LOADED = Date.now(), flt = 'due', wq = '', kept = {}, more = {}, saveT = null;
 var KINDS = ['상담 완료','부재중','다음에 연락'];
 var RES = {'무료특강 안내':'무료특강 후 재연락','2기 희망':'2기 희망','구매':'전환','거절':'거절','수신거부':'수신거부'};
-var FLT = [['','전체'],['due','오늘 할 사람'],['new','상담 전'],['again','다시 연락'],['done','상담 완료'],['today','오늘 상담한 사람']];
+var FLT = [['due','오늘 할 사람'],['','전체'],['new','상담 전'],['again','다시 연락'],['done','상담 완료'],['today','오늘 상담한 사람']];
 function md(d){ return d.slice(5).replace('-','/'); }
 function digits(s){ return String(s||'').replace(/\D/g,''); }
 function kindOf(c){ if(c.k) return c.k; var t = String(c.result||''); return /^부재/.test(t) ? '부재중' : /^재연락/.test(t) ? '다음에 연락' : '상담 완료'; }
 function rounds(l){ return (l.contacts||[]).filter(function(c){ return l.queue && c.date>=(l.queueFrom||l.queue); }); }
 function dueNow(l){ var s = stateOf(l), t = today(); return s==='new' ? l.queue<=t && !DONE[l.status] : s==='again' && !!l.next && l.next<=t; }
 function stateOf(l){ var a = rounds(l); if(!a.length) return 'new'; return kindOf(a[a.length-1])!=='상담 완료' && !DONE[l.status] ? 'again' : 'done'; }
-function inFlt(l, f){ return !f || (f==='due' ? dueNow(l) : f==='today' ? rounds(l).some(function(c){ return c.date===today(); }) : stateOf(l)===f); }
+var NEXTDAY = '';   // 오늘 할 사람이 없으면 다음 배정일의 10명을 미리 보여줌
+function inFlt(l, f){ return !f || (f==='due' ? (NEXTDAY ? l.queue===NEXTDAY && stateOf(l)==='new' && !DONE[l.status] : dueNow(l)) : f==='today' ? rounds(l).some(function(c){ return c.date===today(); }) : stateOf(l)===f); }
 function autosave(){ clearTimeout(saveT); saveT = setTimeout(function(){ save(true); }, 1500); }
 function setL(id, f, v){ var l = findLead(DATA, id); if(l && l[f]!==v) push({t:'set', id:id, f:f, v:v}); }
 function setC(id, cid, f, v){
@@ -246,7 +247,7 @@ function opts(list, cur){ return (cur && list.indexOf(cur)<0 ? list.concat([cur]
 function rowHtml(l, n){
   var a = rounds(l), st = stateOf(l), t = today(), off = TOKEN ? '' : ' disabled';
   var open = st!=='done' || more[l.id], pre = (l.contacts||[]).filter(function(c){ return a.indexOf(c)<0 && c.result; }).pop();
-  return '<div class="who"><span class="no">'+n+'</span><div><button class="nmb" data-open>'+esc(l.name||'이름 없음')+'</button><a class="tel" href="tel:'+esc(digits(l.phone))+'">'+esc(l.phone)+'</a>'+(l.memo?'<p title="'+esc(l.memo)+'">'+esc(l.memo)+'</p>':'')+(pre?'<p class="pre">이전 기록 '+esc(pre.date?md(pre.date)+' ':'')+esc(pre.result)+'</p>':'')+'</div></div><div class="rds">'
+  return '<div class="who"><span class="no">'+n+'</span><div><button class="nmb" data-open>'+esc(l.name||'이름 없음')+'</button><a class="tel" href="tel:'+esc(digits(l.phone))+'">'+esc(l.phone)+'</a>'+(l.score!=null?'<span class="score">'+l.score+'점</span>':'')+(l.memo?'<p title="'+esc(l.memo)+'">'+esc(l.memo)+'</p>':'')+(pre?'<p class="pre">이전 기록 '+esc(pre.date?md(pre.date)+' ':'')+esc(pre.result)+'</p>':'')+'</div></div><div class="rds">'
     + a.map(function(c, i){
         var k = kindOf(c), last = i===a.length-1, dis = c.id ? off : ' disabled';
         return '<div class="rd '+(k==='상담 완료'?'ok':'wait')+'"><div class="rh"><b>'+(i+1)+'차</b><span class="kd">'+(k==='상담 완료'?'✓ ':'')+esc(k)+'</span><span class="dt">'+esc(md(c.date))+'</span>'
@@ -256,16 +257,18 @@ function rowHtml(l, n){
               : '<label class="'+(last&&c.next&&c.next<=t?'overdue':'')+'">다음 연락 <input type="date" data-c="'+esc(c.id)+'" data-f="next" value="'+esc(c.next)+'"'+dis+'></label>')
           + (last && c.k ? '<button class="undo" data-undo="'+esc(c.id)+'"'+off+'>취소</button>' : '')+'</div></div>';
       }).join('')
-    + (open ? '<div class="rd slot"><div class="rh"><b>'+(a.length+1)+'차</b>'+(st==='new' ? (l.queue<t ? '<span class="overdue">'+esc(md(l.queue))+' 밀림</span>' : '<span class="dt">'+(l.queue===t?'오늘 배정':esc(md(l.queue))+' 배정')+'</span>') : '')+'</div>'+KINDS.map(function(k, i){ return '<button data-k="'+k+'" class="'+(i?'':'main')+'"'+off+'>'+(i?'':'✓ ')+k+'</button>'; }).join('')+'</div>'
+    + (open ? '<div class="rd slot"><div class="rh"><b>'+(a.length+1)+'차</b>'+(st==='new' ? (l.queue<t ? '<span class="overdue">'+esc(md(l.queue))+' 밀림</span>' : '<span class="dt">'+(l.queue===t?'오늘 배정':esc(md(l.queue))+' 배정')+'</span>') : '')+'</div>'+KINDS.map(function(k){ return '<button data-k="'+k+'"'+off+'>'+k+'</button>'; }).join('')+'</div>'
             : '<button class="again" data-more'+off+'>+ '+(a.length+1)+'차</button>')
     + '</div>';
 }
 function typing(li){ var a = document.activeElement; return !!a && li.contains(a) && (a.tagName==='TEXTAREA' || a.type==='date'); }
 function renderList(force){
-  var all = DATA.leads.filter(function(l){ return l.queue; }).sort(function(a,b){ return a.queue<b.queue?-1:a.queue>b.queue?1:(a.qo||0)-(b.qo||0); }), me = by(), names = DATA.counselors||[];
+  var all = DATA.leads.filter(function(l){ return l.queue; }).sort(function(a,b){ return a.queue<b.queue?-1:a.queue>b.queue?1:(a.qo||0)-(b.qo||0); }), t = today(), me = by(), names = DATA.counselors||[];
+  NEXTDAY = '';
+  if(!all.some(dueNow)) NEXTDAY = (all.filter(function(l){ return l.queue>t && stateOf(l)==='new' && !DONE[l.status]; })[0]||{}).queue||'';
   $('#viewOnly').hidden = !!TOKEN;
   $('#whoList').innerHTML = names.map(function(n){ return '<button data-n="'+esc(n)+'" aria-pressed="'+(n===me)+'" class="'+(n===me?'on':'')+'">'+(n===me?'✓ ':'')+esc(n)+'</button>'; }).join('')+'<button class="edit-only" data-edit>'+(names.length?'이름 관리':'+ 상담자 이름 넣기')+'</button>';
-  $('#flts').innerHTML = FLT.map(function(f){ return '<button data-v="'+f[0]+'" class="'+(flt===f[0]?'on':'')+'">'+f[1]+' <b>'+all.filter(function(l){ return inFlt(l, f[0]); }).length+'</b></button>'; }).join('');
+  $('#flts').innerHTML = FLT.map(function(f){ return '<button data-v="'+f[0]+'" class="'+(flt===f[0]?'on':'')+'">'+(f[0]==='due' && NEXTDAY ? '먼저 할 사람 ('+md(NEXTDAY)+')' : f[1])+' <b>'+all.filter(function(l){ return inFlt(l, f[0]); }).length+'</b></button>'; }).join('');
   var q = wq.trim().toLowerCase(), qd = digits(q), num = {};
   all.forEach(function(l, i){ num[l.id] = i+1; });
   // 방금 체크한 사람은 필터를 다시 누를 때까지 그 자리에 둠(내용을 이어서 적을 수 있게)
@@ -515,7 +518,7 @@ $('#tbl tbody').addEventListener('keydown', function(e){ if(e.key==='Enter' && e
 
 function tryPw(pw, remember){
   $('#pwErr').textContent = '여는 중…';
-  return unlock(pw, remember).then(start).catch(function(){ PW = null; TOKEN = null; $('#pwErr').textContent = '비밀번호가 맞지 않아요'; try{ localStorage.removeItem(LS_PW); }catch(e){} });
+  return unlock(pw, remember).then(function(){ try{ start(); }catch(e){ console.error(e); toast('화면을 그리다 오류가 났어요: '+e.message); } }).catch(function(){ PW = null; TOKEN = null; $('#pwErr').textContent = '비밀번호가 맞지 않아요'; try{ localStorage.removeItem(LS_PW); }catch(e){} });
 }
 $('#pwGo').onclick = function(){ tryPw($('#pw').value, $('#pwRemember').checked); };
 $('#pw').addEventListener('keydown', function(e){ if(e.key==='Enter') $('#pwGo').click(); });
