@@ -267,7 +267,7 @@ function infoHtml(l){
   return (txt.length ? '<p>'+esc(txt.join('\n'))+'</p>' : '')
     + (paid.length ? '<h4>구매한 강의 '+paid.length+'개</h4>'+chips(paid, 'paid') : rec || free.length ? '<h4 class="none0">구매한 강의 없음</h4>' : '')
     + (free.length ? '<h4>들은 무료특강 '+free.length+'개</h4>'+chips(free, 'free') : '')
-    + (rec ? '<p class="rec">추천할 강의: <b>'+(rec==='판단 어려움' ? '통화해 보고 정하기' : esc(rec))+'</b></p>' : '')
+    + (rec && l.status!=='전환' ? '<p class="rec">'+(rec==='판단 어려움' ? '상담 때 권할 강의: <b>통화해 보고 정하기</b>' : '상담 때 권할 강의 (아직 구매 안 함): <b>'+esc(rec)+'</b>')+'</p>' : '')
     + (no ? '<p class="nosms">광고 문자 수신 미동의</p>' : '');
 }
 function rowHtml(l, n){
