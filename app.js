@@ -288,6 +288,13 @@ function outHtml(l, off){
   return '<div class="out '+(r==='결과 미입력'?'todo':TONE[r]||'etc')+'"><span class="buyq">'+(r==='구매' ? '✓ 상담 후 구매함' : r==='결과 미입력' ? '결과를 골라 주세요' : '상담 후 구매 안 함')+'</span>'
     + (kindOf(c)==='상담 완료' && c.id ? '<select data-c="'+esc(c.id)+'" data-f="r" aria-label="상담 결과"'+off+'><option value="">결과 선택</option>'+opts(Object.keys(RES), c.r)+'</select>' : '<b>'+esc(r)+'</b>')+'</div>';
 }
+// 상담 내용: 요약이 있으면 요약만 보이고 원문은 눌러서 펼침
+function noteHtml(c, dis){
+  var note = String((c.k ? c.note : c.result)||''), big = !!shown[c.id], id = esc(c.id);
+  var sum = !c.id || (!c.sum && !big && note.length<=60 && note.indexOf('\n')<0) ? '' : '<textarea class="sum" data-c="'+id+'" data-f="sum" rows="1" aria-label="요약" placeholder="한 줄 요약 (적으면 카드에 요약만 보여요)"'+dis+'>'+esc(c.sum)+'</textarea>';
+  if(c.sum && note && !big) return sum+'<button class="full" data-full="'+id+'" aria-expanded="false">상담 내용 전체 보기 ▾</button>';
+  return sum+'<textarea data-c="'+id+'" data-f="note" rows="2" aria-label="상담 내용" placeholder="'+(c.r==='구매'?'어떤 강의를 샀는지 적어 주세요':'상담 내용')+'"'+dis+'>'+esc(note)+'</textarea>'+(c.sum && note ? '<button class="full" data-full="'+id+'" aria-expanded="true">상담 내용 접기 ▴</button>' : '');
+}
 function rowHtml(l, n){
   var a = rounds(l), st = stateOf(l), t = today(), off = TOKEN ? '' : ' disabled';
   var open = st!=='done' || more[l.id], info = infoHtml(l);
@@ -296,7 +303,7 @@ function rowHtml(l, n){
         var k = kindOf(c), last = i===a.length-1, dis = c.id ? off : ' disabled';
         return '<div class="rd '+(k==='상담 완료'?'ok':'wait')+'"><div class="rh"><b>'+(i+1)+'차</b><span class="kd">'+(k==='상담 완료'?'✓ ':'')+esc(k)+'</span>'+(k==='상담 완료' && c.id && !(last && st==='done') ? '<select class="res" data-c="'+esc(c.id)+'" data-f="r" aria-label="결과"'+dis+'><option value="">결과 (선택)</option>'+opts(Object.keys(RES), c.r)+'</select>' : '')+'<span class="dt">'+esc(md(c.date))+'</span>'
           + '<select data-c="'+esc(c.id)+'" data-f="by" aria-label="상담자"'+dis+'>'+(c.by?'':'<option value="">상담자</option>')+opts(DATA.counselors||[], c.by)+'</select>'+(last && c.k ? '<button class="undo" data-undo="'+esc(c.id)+'"'+off+'>취소</button>' : '')+'</div>'
-          + '<textarea data-c="'+esc(c.id)+'" data-f="note" rows="2" placeholder="'+(c.r==='구매'?'어떤 강의를 샀는지 적어 주세요':'상담 내용')+'"'+dis+'>'+esc(c.k ? c.note : c.result)+'</textarea><div class="rf">'
+          + noteHtml(c, dis)+'<div class="rf">'
           + (k==='상담 완료' ? ''
               : (k==='부재중' && c.id ? '<label class="chk"><input type="checkbox" data-c="'+esc(c.id)+'" data-f="sms"'+(c.sms?' checked':'')+dis+'>문자 남김</label>' : '')
                 + (k==='다음에 연락' && last && c.k ? '<span class="seg"><button data-auto="1" aria-pressed="'+!!c.auto+'" class="'+(c.auto?'on':'')+'"'+dis+'>미정</button><button data-auto="" aria-pressed="'+!c.auto+'" class="'+(c.auto?'':'on')+'"'+dis+'>일정 잡음</button></span>' : '')
@@ -346,14 +353,14 @@ function check(id, k){
   var l = findLead(DATA, id), who = by(); if(!l || !TOKEN) return;
   if(!who || (DATA.counselors||[]).indexOf(who)<0){ var w = $('#whoBar'); w.classList.add('need'); w.scrollIntoView({block:'nearest'}); return toast('먼저 위에서 상담자 이름을 눌러 주세요'); }
   var now = new Date(), c = {id:uid(), date:today(), at:('0'+now.getHours()).slice(-2)+':'+('0'+now.getMinutes()).slice(-2), by:who, k:k, result:k, note:'', next:'', ps:l.status, pn:l.next||'', pa:l.nextAt||'', pm:l.miss||0};
-  kept[id] = 1; delete more[id];
+  kept[id] = 1; shown[c.id] = 1; delete more[id];
   push({t:'addC', id:id, c:c});
   if(k==='부재중'){ var m = c.pm+1; setL(id, 'miss', m); setL(id, 'status', m>=4 ? '종료(부재 4회+)' : '부재중'); if(m>=4) toast('부재 4회째라 종료로 표시했어요. 더 연락하려면 옆의 + 버튼을 누르세요'); }
   else setL(id, 'status', k==='다음에 연락' ? '재연락' : '상담 완료');
   if(k!=='상담 완료' && !DONE[l.status]){ c.auto = true; c.next = nextWork(today()); }
   setL(id, 'next', c.next); if(l.nextAt) setL(id, 'nextAt', ''); if(!l.owner) setL(id, 'owner', who);
   autosave(); renderList(id);
-  var ta = $('#work textarea[data-c="'+c.id+'"]'); if(ta) ta.focus({preventScroll:true});
+  var ta = $('#work textarea[data-f=note][data-c="'+c.id+'"]'); if(ta) ta.focus({preventScroll:true});
 }
 function undo(id, cid){
   var l = findLead(DATA, id), c = l && l.contacts.filter(function(x){ return x.id===cid; })[0]; if(!c) return;
@@ -535,7 +542,7 @@ function start(){
 }
 $('#tabs').addEventListener('click', function(e){ var b = e.target.closest('button'); if(b){ TAB = b.getAttribute('data-t'); closeLead(); render(); window.scrollTo(0,0); } });
 $('#whoList').addEventListener('click', function(e){ var b = e.target.closest('button'); if(!b) return; if(b.hasAttribute('data-edit')) return editNames(); try{ localStorage.setItem(LS_BY, b.getAttribute('data-n')); }catch(x){} $('#whoBar').classList.remove('need'); renderList(); });
-$('#flts').addEventListener('click', function(e){ var b = e.target.closest('button'); if(b){ if(document.activeElement) document.activeElement.blur(); flt = b.getAttribute('data-v'); kept = {}; renderList(); } });
+$('#flts').addEventListener('click', function(e){ var b = e.target.closest('button'); if(b){ if(document.activeElement) document.activeElement.blur(); flt = b.getAttribute('data-v'); kept = {}; shown = {}; renderList(); } });
 $('#wq').addEventListener('input', function(){ wq = this.value; renderList(); });
 $('#work').addEventListener('click', function(e){
   var b = e.target.closest('button'), li = e.target.closest('li'); if(!b || !li) return; var id = li.getAttribute('data-id');
@@ -551,9 +558,9 @@ $('#work').addEventListener('click', function(e){
   else if(b.hasAttribute('data-more')){ more[id] = 1; renderList(id); }
   else if(b.hasAttribute('data-open')) openLead(id);
 });
-$('#work').addEventListener('input', function(e){ var el = e.target; if(el.getAttribute('data-f')==='note') setC(el.closest('li').getAttribute('data-id'), el.getAttribute('data-c'), 'note', el.value); });
+$('#work').addEventListener('input', function(e){ var el = e.target, f = el.getAttribute('data-f'); if(f==='note' || f==='sum'){ shown[el.getAttribute('data-c')] = 1; setC(el.closest('li').getAttribute('data-id'), el.getAttribute('data-c'), f, el.value); } });
 $('#work').addEventListener('change', function(e){
-  var el = e.target, f = el.getAttribute('data-f'), id = el.closest('li').getAttribute('data-id'), cid = el.getAttribute('data-c'); if(!f || f==='note') return;
+  var el = e.target, f = el.getAttribute('data-f'), id = el.closest('li').getAttribute('data-id'), cid = el.getAttribute('data-c'); if(!f || f==='note' || f==='sum') return;
   var v = el.type==='checkbox' ? el.checked : el.value;
   if(f==='next' && !v) return;
   setC(id, cid, f, v);
@@ -579,7 +586,7 @@ $('#tbl thead').addEventListener('click', function(e){ var th = e.target.closest
 $('#tbl tbody').addEventListener('click', function(e){ var tr = e.target.closest('tr[data-id]'); if(tr) openLead(tr.getAttribute('data-id')); });
 $('#btnReport').onclick = report;
 $('#btnAdd').onclick = addLead;
-$('#work').addEventListener('click', function(e){ var b = e.target.closest('[data-info]'); if(!b) return; var id = b.closest('li').getAttribute('data-id'); shown[id] = !shown[id]; renderList(id); var n = $('#work li[data-id="'+id+'"] [data-info]'); if(n) n.focus({preventScroll:true}); });
+$('#work').addEventListener('click', function(e){ var b = e.target.closest('[data-info]'), w = e.target.closest('[data-full]'); if(w){ var x = w.getAttribute('data-full'); shown[x] = !shown[x]; return renderList(w.closest('li').getAttribute('data-id')); } if(!b) return; var id = b.closest('li').getAttribute('data-id'); shown[id] = !shown[id]; renderList(id); var n = $('#work li[data-id="'+id+'"] [data-info]'); if(n) n.focus({preventScroll:true}); });
 $('#resBar').onclick = function(e){ var b = e.target.closest('[data-r]'); if(!b) return; if(document.activeElement) document.activeElement.blur(); kept = {}; resF = resF===b.dataset.r ? '' : b.dataset.r; renderList(); };
 $('#btnEdit').onclick = editSetup; $('#btnEdit2').onclick = editSetup;
 $('#btnSave').onclick = function(){ save(); };

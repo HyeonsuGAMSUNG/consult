@@ -239,3 +239,11 @@ body.tab-today #btnReport,body.tab-today #btnAdd{display:none}
   .workbar input{flex:1 1 100%}
   .tabs{gap:20px} .tabs button{font-size:1.02rem}
 }
+
+/* 상담 요약 */
+.rd textarea.sum{min-height:0;background:transparent;border-color:transparent;padding:2px 4px;font-size:1.2rem;font-weight:700;line-height:1.55}
+.rd textarea.sum:hover:not(:disabled){border-color:var(--border)} .rd textarea.sum:focus{background:var(--bg);border-color:var(--accent)}
+.rd textarea.sum:placeholder-shown{font-size:1rem;font-weight:400;border:1px dashed var(--border);padding:9px 13px}
+.rd textarea.sum:disabled{opacity:1}
+.full{align-self:flex-start;background:none;border:0;padding:2px 4px;color:var(--muted);font-weight:600}
+.full:hover{color:var(--fg);text-decoration:underline}
