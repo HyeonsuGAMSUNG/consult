@@ -230,7 +230,7 @@ function render(){
 // 명단에 오른 사람 = l.queue(배정일, 하루 10명)가 있는 사람. qo = 그날 순서, queueFrom = 명단 받은 날(이후 기록이 1차, 2차, 3차… 칸).
 // 배정일이 지났는데 기록이 없으면 '밀림'으로 남아 다음 날 할 사람에 더해짐.
 // 기록: {id, date, at, by, k:'상담 완료'|'부재중'|'다음에 연락', r:결과(선택), note, next, ps/pn/pm: 누르기 전 상태(취소용)}
-var resF = '', TAB = 'today', LOADED = Date.now(), flt = 'due', wq = '', kept = {}, more = {}, saveT = null;
+var resF = '', shown = {}, TAB = 'today', LOADED = Date.now(), flt = 'due', wq = '', kept = {}, more = {}, saveT = null;
 var KINDS = ['상담 완료','부재중','다음에 연락'];
 var RES = {'무료특강 안내':'무료특강 후 재연락','무료특강 후 고민':'무료특강 후 재연락','2기 희망':'2기 희망','구매':'전환','거절':'거절','수신거부':'수신거부','기타':'상담 완료'};
 var FLT = [['due','오늘 할 사람'],['','전체'],['new','상담 전'],['again','다시 연락'],['done','상담 완료'],['today','오늘 상담한 사람']];
@@ -271,11 +271,14 @@ function infoHtml(l){
   });
   (l.purchases||[]).forEach(function(p){ if(!paid.some(function(x){ return x.indexOf(p.item)>=0; })) paid.push(p.item+' ('+md(p.date)+', '+Number(p.amount||0).toLocaleString()+'원)'); });
   var chips = function(a, k){ return '<div class="crs '+k+'">'+a.map(function(x){ var p = split(x); return '<div><span>'+esc(p[0])+'</span>'+(p[1]?'<em>'+esc(p[1])+'</em>':'')+'</div>'; }).join('')+'</div>'; };
-  return (txt.length ? '<p>'+esc(txt.join('\n'))+'</p>' : '')
-    + (paid.length ? '<h4>'+(l.status==='전환'?'':'이전에 ')+'구매한 강의 '+paid.length+'개</h4>'+chips(paid, 'paid') : rec || free.length ? '<h4 class="none0">이전에 구매한 강의 없음</h4>' : '')
-    + (free.length ? '<h4>들은 무료특강 '+free.length+'개</h4>'+chips(free, 'free') : '')
-    + (rec && l.status!=='전환' ? '<p class="rec">'+(rec==='판단 어려움' ? '상담 때 권할 강의: <b>통화해 보고 정하기</b>' : '상담 때 권할 강의 (아직 구매 안 함): <b>'+esc(rec)+'</b>')+'</p>' : '')
-    + (no ? '<p class="nosms">광고 문자 수신 미동의</p>' : '');
+  var pre = (l.contacts||[]).filter(function(c){ return rounds(l).indexOf(c)<0 && c.result; }).pop(), open = !!shown[l.id];
+  var note = (txt.length ? '<p>'+esc(txt.join('\n'))+'</p>' : '') + (pre ? '<p class="pre">이전 기록 '+esc(pre.date?md(pre.date)+' ':'')+esc(pre.result)+'</p>' : '');
+  var sum = ['구매 '+paid.length, '특강 '+free.length].concat(note ? ['메모'] : []).join(' · ');
+  return { head: (no ? '<p class="nosms">광고 문자 수신 미동의</p>' : '') + '<button class="infob" data-info aria-expanded="'+open+'">'+(open ? '강의 정보 접기 ▴' : '강의 정보 보기 ▾')+'<small>'+sum+'</small></button>',
+    body: !open ? '' : '<div class="info"><div>'
+      + '<h4>'+(l.status==='전환'?'':'이전에 ')+'구매한 강의 '+(paid.length ? paid.length+'개</h4>'+chips(paid, 'paid') : '없음</h4>')
+      + (rec && l.status!=='전환' ? '<p class="rec">'+(rec==='판단 어려움' ? '상담 때 권할 강의: <b>통화해 보고 정하기</b>' : '상담 때 권할 강의 (아직 구매 안 함): <b>'+esc(rec)+'</b>')+'</p>' : '') + note
+      + '</div><div><h4>들은 무료특강 '+(free.length ? free.length+'개</h4>'+chips(free, 'free') : '없음</h4>')+'</div></div>' };
 }
 // 상담 완료한 사람의 최종 결과: 카드 맨 위에 크게
 var TONE = {'구매':'buy','2기 희망':'want','무료특강 안내':'free','무료특강 후 고민':'free','거절':'no','수신거부':'no'};
@@ -287,8 +290,8 @@ function outHtml(l, off){
 }
 function rowHtml(l, n){
   var a = rounds(l), st = stateOf(l), t = today(), off = TOKEN ? '' : ' disabled';
-  var open = st!=='done' || more[l.id], pre = (l.contacts||[]).filter(function(c){ return a.indexOf(c)<0 && c.result; }).pop();
-  return '<div class="who"><span class="no">'+n+'</span><div><button class="nmb" data-open>'+esc(l.name||'이름 없음')+'</button><a class="tel" href="tel:'+esc(digits(l.phone))+'">'+esc(l.phone)+'</a>'+(l.score!=null?'<span class="score">'+l.score+'점</span>':'')+infoHtml(l)+(pre?'<p class="pre">이전 기록 '+esc(pre.date?md(pre.date)+' ':'')+esc(pre.result)+'</p>':'')+'</div></div><div class="rds">'+outHtml(l, off)
+  var open = st!=='done' || more[l.id], info = infoHtml(l);
+  return '<div class="who"><span class="no">'+n+'</span><div><button class="nmb" data-open>'+esc(l.name||'이름 없음')+'</button><a class="tel" href="tel:'+esc(digits(l.phone))+'">'+esc(l.phone)+'</a>'+(l.score!=null?'<span class="score">'+l.score+'점</span>':'')+info.head+'</div></div><div class="rds">'+outHtml(l, off)
     + a.map(function(c, i){
         var k = kindOf(c), last = i===a.length-1, dis = c.id ? off : ' disabled';
         return '<div class="rd '+(k==='상담 완료'?'ok':'wait')+'"><div class="rh"><b>'+(i+1)+'차</b><span class="kd">'+(k==='상담 완료'?'✓ ':'')+esc(k)+'</span>'+(k==='상담 완료' && c.id && !(last && st==='done') ? '<select class="res" data-c="'+esc(c.id)+'" data-f="r" aria-label="결과"'+dis+'><option value="">결과 (선택)</option>'+opts(Object.keys(RES), c.r)+'</select>' : '')+'<span class="dt">'+esc(md(c.date))+'</span>'
@@ -304,7 +307,7 @@ function rowHtml(l, n){
       }).join('')
     + (open ? '<div class="rd slot"><div class="rh"><b>'+(a.length+1)+'차</b>'+(st==='new' ? (l.queue<t ? '<span class="overdue">'+esc(md(l.queue))+' 밀림</span>' : '<span class="dt">'+(l.queue===t?'오늘 배정':esc(md(l.queue))+' 배정')+'</span>') : st==='again' && l.next && l.next<=t ? '<span class="overdue">'+(l.next<t ? esc(md(l.next))+' 밀림' : '오늘 '+esc(l.nextAt||'')+' 다시 연락')+'</span>' : '')+'</div>'+KINDS.map(function(k){ return '<button data-k="'+k+'"'+off+'>'+k+'</button>'; }).join('')+'</div>'
             : '<button class="again" data-more'+off+'>+ '+(a.length+1)+'차</button>')
-    + '</div>';
+    + '</div>'+info.body;
 }
 function fit(ta){ if(window.CSS && CSS.supports('field-sizing','content')) return; ta.style.height = 'auto'; ta.style.height = ta.scrollHeight+2+'px'; }
 document.addEventListener('input', function(e){ if(e.target.matches && e.target.matches('#work textarea')) fit(e.target); });
@@ -576,6 +579,7 @@ $('#tbl thead').addEventListener('click', function(e){ var th = e.target.closest
 $('#tbl tbody').addEventListener('click', function(e){ var tr = e.target.closest('tr[data-id]'); if(tr) openLead(tr.getAttribute('data-id')); });
 $('#btnReport').onclick = report;
 $('#btnAdd').onclick = addLead;
+$('#work').addEventListener('click', function(e){ var b = e.target.closest('[data-info]'); if(!b) return; var id = b.closest('li').getAttribute('data-id'); shown[id] = !shown[id]; renderList(id); var n = $('#work li[data-id="'+id+'"] [data-info]'); if(n) n.focus({preventScroll:true}); });
 $('#resBar').onclick = function(e){ var b = e.target.closest('[data-r]'); if(!b) return; if(document.activeElement) document.activeElement.blur(); kept = {}; resF = resF===b.dataset.r ? '' : b.dataset.r; renderList(); };
 $('#btnEdit').onclick = editSetup; $('#btnEdit2').onclick = editSetup;
 $('#btnSave').onclick = function(){ save(); };
