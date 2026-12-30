@@ -257,3 +257,4 @@ body.tab-today #btnReport,body.tab-today #btnAdd{display:none}
 .own select{padding:3px 8px;border-radius:8px;font-weight:700;font-size:.98rem}
 .own select:disabled{opacity:1}
 .own.no-own select{font-weight:400;color:var(--muted)}
+.joined{display:block;margin-top:3px;color:var(--muted);font-size:.92rem}
