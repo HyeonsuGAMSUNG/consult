@@ -249,12 +249,12 @@ body.tab-today #btnReport,body.tab-today #btnAdd{display:none}
 .full:hover{color:var(--fg);text-decoration:underline}
 
 /* 담당자 */
-.ownbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:14px}
-.ownbar span{color:var(--muted);font-weight:700;margin-right:4px}
-.ownbar button{padding:7px 14px;border-radius:999px;color:var(--muted)}
-.ownbar button.on{color:var(--fg);border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
 .own{display:flex;align-items:center;gap:7px;margin-top:6px;color:var(--muted);font-size:.95rem}
 .own select{padding:3px 8px;border-radius:8px;font-weight:700;font-size:.98rem}
 .own select:disabled{opacity:1}
 .own.no-own select{font-weight:400;color:var(--muted)}
 .joined{display:block;margin-top:3px;color:var(--muted);font-size:.92rem}
+/* 상담자 이름 옆 인원 */
+.nmchk{text-align:left}
+.nmchk b{margin-left:4px;color:var(--accent)}
+.nmchk small{display:block;margin-top:2px;font-size:.86rem;font-weight:400;color:var(--muted)}
