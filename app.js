@@ -230,7 +230,7 @@ function render(){
 // 명단에 오른 사람 = l.queue(배정일, 하루 10명)가 있는 사람. qo = 그날 순서, queueFrom = 명단 받은 날(이후 기록이 1차, 2차, 3차… 칸).
 // 배정일이 지났는데 기록이 없으면 '밀림'으로 남아 다음 날 할 사람에 더해짐.
 // 기록: {id, date, at, by, k:'상담 완료'|'부재중'|'다음에 연락', r:결과(선택), note, next, ps/pn/pm: 누르기 전 상태(취소용)}
-var resF = '', shown = {}, TAB = 'today', LOADED = Date.now(), flt = 'due', wq = '', kept = {}, more = {}, saveT = null;
+var resF = '', ownF = '', shown = {}, TAB = 'today', LOADED = Date.now(), flt = 'due', wq = '', kept = {}, more = {}, saveT = null;
 var KINDS = ['상담 완료','부재중','다음에 연락'];
 var RES = {'무료특강 안내':'무료특강 후 재연락','무료특강 후 고민':'무료특강 후 재연락','2기 희망':'2기 희망','구매':'전환','거절':'거절','수신거부':'수신거부','기타':'상담 완료'};
 var FLT = [['due','오늘 할 사람'],['','전체'],['new','상담 전'],['again','다시 연락'],['done','상담 완료'],['today','오늘 상담한 사람']];
@@ -298,7 +298,7 @@ function noteHtml(c, dis){
 function rowHtml(l, n){
   var a = rounds(l), st = stateOf(l), t = today(), off = TOKEN ? '' : ' disabled';
   var open = st!=='done' || more[l.id], info = infoHtml(l);
-  return '<div class="who"><span class="no">'+n+'</span><div><button class="nmb" data-open>'+esc(l.name||'이름 없음')+'</button><a class="tel" href="tel:'+esc(digits(l.phone))+'">'+esc(l.phone)+'</a>'+(l.score!=null?'<span class="score">'+l.score+'점</span>':'')+info.head+'</div></div><div class="rds">'+outHtml(l, off)
+  return '<div class="who"><span class="no">'+n+'</span><div><button class="nmb" data-open>'+esc(l.name||'이름 없음')+'</button><a class="tel" href="tel:'+esc(digits(l.phone))+'">'+esc(l.phone)+'</a>'+(l.score!=null?'<span class="score">'+l.score+'점</span>':'')+(l.owner || TOKEN ? '<label class="own'+(l.owner?'':' no-own')+'">담당 <select data-own aria-label="담당자"'+off+'><option value="">미정</option>'+opts(DATA.counselors||[], l.owner)+'</select></label>' : '')+info.head+'</div></div><div class="rds">'+outHtml(l, off)
     + a.map(function(c, i){
         var k = kindOf(c), last = i===a.length-1, dis = c.id ? off : ' disabled';
         return '<div class="rd '+(k==='상담 완료'?'ok':'wait')+'"><div class="rh"><b>'+(i+1)+'차</b><span class="kd">'+(k==='상담 완료'?'✓ ':'')+esc(k)+'</span>'+(k==='상담 완료' && c.id && !(last && st==='done') ? '<select class="res" data-c="'+esc(c.id)+'" data-f="r" aria-label="결과"'+dis+'><option value="">결과 (선택)</option>'+opts(Object.keys(RES), c.r)+'</select>' : '')+'<span class="dt">'+esc(md(c.date))+'</span>'
@@ -326,15 +326,18 @@ function renderList(force){
   $('#viewOnly').hidden = !!TOKEN;
   $('#whoList').innerHTML = names.map(function(n){ return '<button data-n="'+esc(n)+'" role="radio" aria-checked="'+(n===me)+'" class="nmchk'+(n===me?' on':'')+'"><i>'+(n===me?'✓':'')+'</i>'+esc(n)+'</button>'; }).join('')+'<button class="edit-only" data-edit>'+(names.length?'이름 추가·삭제':'+ 상담자 이름 넣기')+'</button>';
   $('#flts').innerHTML = FLT.map(function(f){ return '<button data-v="'+f[0]+'" class="'+(flt===f[0]?'on':'')+'">'+(f[0]==='due' && NEXTDAY ? '먼저 할 사람 ('+md(NEXTDAY)+')' : f[1])+' <b>'+all.filter(function(l){ return inFlt(l, f[0]); }).length+'</b></button>'; }).join('');
+  // 담당자별로 보기 (지금 고른 목록 안에서 셈)
+  var inF = all.filter(function(l){ return inFlt(l, flt); }), oc = {}; inF.forEach(function(l){ if(l.owner) oc[l.owner] = (oc[l.owner]||0)+1; });
+  $('#ownBar').innerHTML = '<span>담당</span>'+[''].concat(names).map(function(n){ return '<button data-o="'+esc(n)+'" aria-pressed="'+(ownF===n)+'" class="'+(ownF===n?'on':'')+'">'+(n?esc(n):'모두')+' <b>'+(n ? oc[n]||0 : inF.length)+'</b></button>'; }).join('');
   // 상담 완료에서만: 결과별 인원
-  var fin = all.filter(function(l){ return stateOf(l)==='done'; }), cnt = {}; fin.forEach(function(l){ var x = lastRes(l); cnt[x] = (cnt[x]||0)+1; });
+  var fin = all.filter(function(l){ return stateOf(l)==='done' && (!ownF || l.owner===ownF); }), cnt = {}; fin.forEach(function(l){ var x = lastRes(l); cnt[x] = (cnt[x]||0)+1; });
   if(flt!=='done') resF = '';
   $('#resBar').hidden = flt!=='done' || !fin.length;
   $('#resBar').innerHTML = ['구매'].concat(Object.keys(cnt).filter(function(x){ return x!=='구매'; }).sort(function(a,b){ return cnt[b]-cnt[a]; })).map(function(x){ return '<button data-r="'+esc(x)+'" aria-pressed="'+(resF===x)+'" class="'+(x==='결과 미입력'?'todo':TONE[x]||'etc')+(resF===x?' on':'')+'"><b>'+(cnt[x]||0)+'</b>'+esc(x)+'</button>'; }).join('');
   var q = wq.trim().toLowerCase(), qd = digits(q), num = {};
   all.forEach(function(l, i){ num[l.id] = i+1; });
   // 방금 체크한 사람은 필터를 다시 누를 때까지 그 자리에 둠(내용을 이어서 적을 수 있게)
-  var rows = all.filter(function(l){ return (inFlt(l, flt) && (!resF || lastRes(l)===resF) || kept[l.id]) && (!q || String(l.name).toLowerCase().indexOf(q)>=0 || (qd.length>=3 && digits(l.phone).indexOf(qd)>=0)); });
+  var rows = all.filter(function(l){ return (inFlt(l, flt) && (!resF || lastRes(l)===resF) && (!ownF || l.owner===ownF) || kept[l.id]) && (!q || String(l.name).toLowerCase().indexOf(q)>=0 || (qd.length>=3 && digits(l.phone).indexOf(qd)>=0)); });
   if(flt==='due') rows = rows.map(function(l, i){ return [stateOf(l)==='again' && l.nextAt && l.next<=t && !kept[l.id] ? l.nextAt : '99', i, l]; }).sort(function(a,b){ return a[0]<b[0]?-1:a[0]>b[0]?1:a[1]-b[1]; }).map(function(x){ return x[2]; });
   var ul = $('#work'), old = {}, ids = rows.map(function(l){ return l.id; }).join('|');
   Array.prototype.forEach.call(ul.children, function(li){ old[li.getAttribute('data-id')] = li; });
@@ -587,6 +590,8 @@ $('#tbl tbody').addEventListener('click', function(e){ var tr = e.target.closest
 $('#btnReport').onclick = report;
 $('#btnAdd').onclick = addLead;
 $('#work').addEventListener('click', function(e){ var b = e.target.closest('[data-info]'), w = e.target.closest('[data-full]'); if(w){ var x = w.getAttribute('data-full'); shown[x] = !shown[x]; return renderList(w.closest('li').getAttribute('data-id')); } if(!b) return; var id = b.closest('li').getAttribute('data-id'); shown[id] = !shown[id]; renderList(id); var n = $('#work li[data-id="'+id+'"] [data-info]'); if(n) n.focus({preventScroll:true}); });
+$('#ownBar').onclick = function(e){ var b = e.target.closest('[data-o]'); if(!b) return; if(document.activeElement) document.activeElement.blur(); kept = {}; ownF = b.dataset.o; renderList(); };
+$('#work').addEventListener('change', function(e){ if(!e.target.hasAttribute('data-own')) return; var id = e.target.closest('li').getAttribute('data-id'); kept[id] = 1; setL(id, 'owner', e.target.value); autosave(); renderList(id); });
 $('#resBar').onclick = function(e){ var b = e.target.closest('[data-r]'); if(!b) return; if(document.activeElement) document.activeElement.blur(); kept = {}; resF = resF===b.dataset.r ? '' : b.dataset.r; renderList(); };
 $('#btnEdit').onclick = editSetup; $('#btnEdit2').onclick = editSetup;
 $('#btnSave').onclick = function(){ save(); };
